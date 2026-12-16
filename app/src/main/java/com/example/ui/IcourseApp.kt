@@ -7,17 +7,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.ChildCare
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.VideoCameraFront
 import androidx.compose.material.icons.rounded.ChildCare
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.VideoCameraFront
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -36,9 +40,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.data.local.UserRole
+import com.example.ui.components.BadgeUnlockedDialog
 import com.example.ui.components.ParentPinDialog
 import com.example.ui.components.PdpLegalDocumentDialog
 import com.example.ui.components.RoleSwitcherButton
@@ -47,10 +54,18 @@ import com.example.ui.screens.AdminPanelScreen
 import com.example.ui.screens.ChildProfileEditorDialog
 import com.example.ui.screens.OnboardingConsentScreen
 import com.example.ui.screens.ParentAccountTab
+import com.example.ui.screens.ParentChildProgressScreen
 import com.example.ui.screens.ParentChildrenTab
 import com.example.ui.screens.ParentHomeTab
+import com.example.ui.screens.ParentLiveCheckoutScreen
+import com.example.ui.screens.ParentLiveClassesTab
 import com.example.ui.screens.ParentSafetyAndSupportTab
+import com.example.ui.screens.ParentSubscriptionScreen
+import com.example.ui.screens.ParentTeacherDetailScreen
+import com.example.ui.screens.StudentChapterLearningScreen
 import com.example.ui.screens.StudentModeScreen
+import com.example.ui.screens.StudentQuizScreen
+import com.example.ui.screens.StudentSubjectChaptersScreen
 import com.example.ui.screens.TeacherPanelScreen
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -98,20 +113,36 @@ fun IcourseApp(
         return
     }
 
+    val isParentSubScreenOpen = state.activeRole == UserRole.PARENT && state.parentSubScreen != ParentSubScreen.None
+    val isStudentSubScreenOpen = state.activeRole == UserRole.STUDENT && state.studentRoute != StudentRoute.Dashboard
+
     val topTitle = when (state.activeRole) {
-        UserRole.PARENT -> when (state.parentTab) {
-            ParentTab.HOME -> "icourse"
-            ParentTab.CHILDREN -> "Profil Anak"
-            ParentTab.SAFETY -> "Keamanan & Bantuan"
-            ParentTab.ACCOUNT -> "Akun Orang Tua"
+        UserRole.PARENT -> when (state.parentSubScreen) {
+            is ParentSubScreen.ChildProgress -> "Progres Belajar Anak"
+            is ParentSubScreen.SubscriptionCenter -> "Langganan Belajar Mandiri"
+            is ParentSubScreen.LiveCheckout -> "Checkout Kelas Live"
+            is ParentSubScreen.TeacherDetail -> "Profil & Ulasan Guru"
+            ParentSubScreen.None -> when (state.parentTab) {
+                ParentTab.HOME -> "icourse"
+                ParentTab.CLASSES -> "Kelas Live Online"
+                ParentTab.CHILDREN -> "Profil Anak"
+                ParentTab.SAFETY -> "Keamanan & Bantuan"
+                ParentTab.ACCOUNT -> "Akun Orang Tua"
+            }
         }
-        UserRole.STUDENT -> "icourse Siswa"
+        UserRole.STUDENT -> when (state.studentRoute) {
+            StudentRoute.Dashboard -> "icourse Siswa"
+            is StudentRoute.SubjectChapters -> "Daftar Bab"
+            is StudentRoute.ChapterLearning -> "Belajar Mandiri"
+            is StudentRoute.Quiz -> "Kuis Berpembahasan"
+        }
         UserRole.TEACHER -> "Panel Guru"
         UserRole.ADMIN -> "Panel Admin"
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val useNavRail = maxWidth >= 700.dp && state.activeRole == UserRole.PARENT
+        val showParentChrome = state.activeRole == UserRole.PARENT && !isParentSubScreenOpen
+        val useNavRail = maxWidth >= 700.dp && showParentChrome
 
         Scaffold(
             topBar = {
@@ -121,6 +152,29 @@ fun IcourseApp(
                             text = topTitle,
                             style = MaterialTheme.typography.titleLarge
                         )
+                    },
+                    navigationIcon = {
+                        if (isParentSubScreenOpen) {
+                            IconButton(
+                                onClick = viewModel::closeParentSubScreen,
+                                modifier = Modifier.testTag("top_bar_back_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = stringResource(R.string.cd_back)
+                                )
+                            }
+                        } else if (isStudentSubScreenOpen) {
+                            IconButton(
+                                onClick = viewModel::navigateStudentBack,
+                                modifier = Modifier.testTag("top_bar_back_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = stringResource(R.string.cd_back)
+                                )
+                            }
+                        }
                     },
                     actions = {
                         RoleSwitcherButton(
@@ -136,7 +190,7 @@ fun IcourseApp(
                 )
             },
             bottomBar = {
-                if (state.activeRole == UserRole.PARENT && !useNavRail) {
+                if (showParentChrome && !useNavRail) {
                     ParentBottomNavBar(
                         selectedTab = state.parentTab,
                         onSelectTab = viewModel::selectParentTab
@@ -166,51 +220,146 @@ fun IcourseApp(
                             .fillMaxSize()
                     ) {
                         when (state.activeRole) {
-                            UserRole.PARENT -> when (state.parentTab) {
-                                ParentTab.HOME -> ParentHomeTab(
+                            UserRole.PARENT -> when (val sub = state.parentSubScreen) {
+                                is ParentSubScreen.ChildProgress -> ParentChildProgressScreen(
                                     state = state,
+                                    initialChildId = sub.childId,
                                     onSelectChild = viewModel::selectChild,
-                                    onAddChild = viewModel::openAddChildEditor,
-                                    onEnterStudentMode = viewModel::enterStudentModeForChild,
-                                    onGoToChildrenTab = { viewModel.selectParentTab(ParentTab.CHILDREN) }
+                                    onOpenSubscription = { cid -> viewModel.openSubscriptionCenter(cid) },
+                                    onBack = viewModel::closeParentSubScreen
                                 )
-                                ParentTab.CHILDREN -> ParentChildrenTab(
+                                is ParentSubScreen.SubscriptionCenter -> ParentSubscriptionScreen(
                                     state = state,
-                                    onAddChild = viewModel::openAddChildEditor,
-                                    onEditChild = viewModel::openEditChildEditor,
-                                    onDeleteChild = viewModel::deleteChild,
-                                    onResetDailyLimit = viewModel::resetChildDailyLimitDirectly,
-                                    onSimulateStudy = { childId -> viewModel.simulateStudySession(childId) },
-                                    onEnterStudentMode = viewModel::enterStudentModeForChild
+                                    initialChildId = sub.initialChildId,
+                                    onSelectChild = viewModel::selectChild,
+                                    onValidateVoucher = viewModel::validateVoucherPreview,
+                                    onClearVoucher = viewModel::clearVoucherPreview,
+                                    onPurchaseSubscription = viewModel::purchaseSubscription,
+                                    onCancelSubscription = viewModel::cancelSubscription,
+                                    onBack = viewModel::closeParentSubScreen
                                 )
-                                ParentTab.SAFETY -> ParentSafetyAndSupportTab(
+                                is ParentSubScreen.LiveCheckout -> ParentLiveCheckoutScreen(
                                     state = state,
-                                    onOpenLegalDialog = viewModel::openLegalDialog,
-                                    onToggleDefaultRecording = viewModel::updateDefaultRecordingConsent,
-                                    onSubmitReport = viewModel::submitSafetyReport
+                                    bookingId = sub.bookingId,
+                                    onValidateVoucher = viewModel::validateVoucherPreview,
+                                    onClearVoucher = viewModel::clearVoucherPreview,
+                                    onCompletePayment = viewModel::completeLivePayment,
+                                    onReleaseHold = viewModel::releaseHeldSlot,
+                                    onHoldExpired = viewModel::refreshExpiredHolds,
+                                    onBack = viewModel::closeParentSubScreen
                                 )
-                                ParentTab.ACCOUNT -> ParentAccountTab(
+                                is ParentSubScreen.TeacherDetail -> ParentTeacherDetailScreen(
                                     state = state,
-                                    onSaveAccount = viewModel::updateParentAccount,
-                                    onUpdatePin = viewModel::updateParentPin,
-                                    onOpenRoleSwitcher = viewModel::openRoleSwitcher
+                                    teacherId = sub.teacherId,
+                                    onHoldSlot = viewModel::holdSlotAndOpenCheckout,
+                                    onBack = viewModel::closeParentSubScreen
+                                )
+                                ParentSubScreen.None -> when (state.parentTab) {
+                                    ParentTab.HOME -> ParentHomeTab(
+                                        state = state,
+                                        onSelectChild = viewModel::selectChild,
+                                        onAddChild = viewModel::openAddChildEditor,
+                                        onEnterStudentMode = viewModel::enterStudentModeForChild,
+                                        onOpenChildProgress = viewModel::openChildProgress,
+                                        onOpenSubscription = { cid -> viewModel.openSubscriptionCenter(cid) },
+                                        onOpenLiveClassesTab = { viewModel.selectParentTab(ParentTab.CLASSES) },
+                                        onOpenTeacherDetail = viewModel::openTeacherDetail,
+                                        onGoToChildrenTab = { viewModel.selectParentTab(ParentTab.CHILDREN) }
+                                    )
+                                    ParentTab.CLASSES -> ParentLiveClassesTab(
+                                        state = state,
+                                        onSelectChild = viewModel::selectChild,
+                                        onHoldSlot = viewModel::holdSlotAndOpenCheckout,
+                                        onOpenCheckout = viewModel::openLiveCheckout,
+                                        onReleaseHold = viewModel::releaseHeldSlot,
+                                        onToggleReminders = viewModel::toggleBookingReminders,
+                                        onReschedule = viewModel::rescheduleBooking,
+                                        onCancelWithRefund = viewModel::cancelBookingWithRefund,
+                                        onCompleteDemo = viewModel::markBookingCompletedForDemo,
+                                        onSubmitReview = viewModel::submitTeacherReview,
+                                        onOpenTeacherDetail = viewModel::openTeacherDetail,
+                                        onRefreshExpiredHolds = viewModel::refreshExpiredHolds
+                                    )
+                                    ParentTab.CHILDREN -> ParentChildrenTab(
+                                        state = state,
+                                        onAddChild = viewModel::openAddChildEditor,
+                                        onEditChild = viewModel::openEditChildEditor,
+                                        onDeleteChild = viewModel::deleteChild,
+                                        onResetDailyLimit = viewModel::resetChildDailyLimitDirectly,
+                                        onSimulateStudy = { childId -> viewModel.simulateStudySession(childId) },
+                                        onEnterStudentMode = viewModel::enterStudentModeForChild,
+                                        onOpenChildProgress = viewModel::openChildProgress,
+                                        onOpenSubscription = { cid -> viewModel.openSubscriptionCenter(cid) }
+                                    )
+                                    ParentTab.SAFETY -> ParentSafetyAndSupportTab(
+                                        state = state,
+                                        onOpenLegalDialog = viewModel::openLegalDialog,
+                                        onToggleDefaultRecording = viewModel::updateDefaultRecordingConsent,
+                                        onSubmitReport = viewModel::submitSafetyReport
+                                    )
+                                    ParentTab.ACCOUNT -> ParentAccountTab(
+                                        state = state,
+                                        onSaveAccount = viewModel::updateParentAccount,
+                                        onUpdatePin = viewModel::updateParentPin,
+                                        onOpenRoleSwitcher = viewModel::openRoleSwitcher
+                                    )
+                                }
+                            }
+                            UserRole.STUDENT -> when (val route = state.studentRoute) {
+                                StudentRoute.Dashboard -> StudentModeScreen(
+                                    state = state,
+                                    onOpenSubject = viewModel::openStudentSubject,
+                                    onRequestExitToParent = { viewModel.requestRoleSwitch(UserRole.PARENT) },
+                                    onRequestUnlockLimit = viewModel::requestResetChildLimitWithPin
+                                )
+                                is StudentRoute.SubjectChapters -> StudentSubjectChaptersScreen(
+                                    state = state,
+                                    subjectId = route.subjectId,
+                                    onOpenChapter = viewModel::openStudentChapter,
+                                    onBack = viewModel::navigateStudentBack
+                                )
+                                is StudentRoute.ChapterLearning -> StudentChapterLearningScreen(
+                                    state = state,
+                                    chapterId = route.chapterId,
+                                    initialTab = route.initialTab,
+                                    onRecordVideoProgress = viewModel::recordVideoProgress,
+                                    onMarkSummaryRead = viewModel::markSummaryRead,
+                                    onStartQuiz = viewModel::openStudentQuiz,
+                                    onBack = viewModel::navigateStudentBack
+                                )
+                                is StudentRoute.Quiz -> StudentQuizScreen(
+                                    state = state,
+                                    chapterId = route.chapterId,
+                                    onSubmitQuiz = viewModel::submitQuizAttempt,
+                                    onClearOutcome = viewModel::clearLastQuizOutcome,
+                                    onBackToChapter = viewModel::navigateStudentBack
                                 )
                             }
-                            UserRole.STUDENT -> StudentModeScreen(
-                                state = state,
-                                onRequestExitToParent = { viewModel.requestRoleSwitch(UserRole.PARENT) },
-                                onRequestUnlockLimit = viewModel::requestResetChildLimitWithPin,
-                                onSimulateStudy = { childId -> viewModel.simulateStudySession(childId) }
-                            )
                             UserRole.TEACHER -> TeacherPanelScreen(
                                 state = state,
+                                onSelectTeacher = viewModel::selectTeacher,
+                                onSaveAvailabilitySlot = viewModel::saveTeacherAvailabilitySlot,
+                                onDeleteAvailabilitySlot = viewModel::deleteTeacherAvailabilitySlot,
+                                onCreateSession = viewModel::createLiveClassSessionByTeacher,
+                                onMarkSessionUnavailable = viewModel::markSessionTeacherUnavailable,
+                                onRecordAttendance = viewModel::recordSessionAttendance,
+                                onCompleteSession = viewModel::completeClassSessionByTeacher,
+                                onSaveStudentNote = viewModel::saveTeacherStudentNote,
+                                onRequestPayout = viewModel::requestTeacherPayout,
                                 onBackToParent = { viewModel.requestRoleSwitch(UserRole.PARENT) }
                             )
                             UserRole.ADMIN -> AdminPanelScreen(
                                 state = state,
                                 onVerifyTeacher = viewModel::verifyTeacher,
-                                onResolveReport = viewModel::resolveSafetyReport,
+                                onProcessPayout = viewModel::processTeacherPayoutByAdmin,
+                                onUpdateReportStatus = viewModel::updateSafetyReportStatus,
                                 onToggleEducationLevel = viewModel::toggleEducationLevel,
+                                onToggleGradeStatus = viewModel::toggleGradeStatus,
+                                onCreateChapter = viewModel::createCurriculumChapterByAdmin,
+                                onToggleChapterPublished = viewModel::toggleChapterPublishedByAdmin,
+                                onAddQuizQuestion = viewModel::addQuizQuestionByAdmin,
+                                onCreateOrUpdateVoucher = viewModel::createOrUpdateVoucherByAdmin,
+                                onToggleVoucherStatus = viewModel::toggleVoucherByAdmin,
                                 onBackToParent = { viewModel.requestRoleSwitch(UserRole.PARENT) }
                             )
                         }
@@ -254,6 +403,13 @@ fun IcourseApp(
         )
     }
 
+    if (state.newlyUnlockedBadges.isNotEmpty()) {
+        BadgeUnlockedDialog(
+            badges = state.newlyUnlockedBadges,
+            onDismiss = viewModel::dismissUnlockedBadgesDialog
+        )
+    }
+
     if (state.showLegalDialog) {
         PdpLegalDocumentDialog(onDismiss = viewModel::dismissLegalDialog)
     }
@@ -267,6 +423,7 @@ private fun ParentBottomNavBar(
     NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
         val items = listOf(
             Triple(ParentTab.HOME, "Beranda", Icons.Rounded.Home to Icons.Outlined.Home),
+            Triple(ParentTab.CLASSES, "Kelas", Icons.Rounded.VideoCameraFront to Icons.Outlined.VideoCameraFront),
             Triple(ParentTab.CHILDREN, "Anak", Icons.Rounded.ChildCare to Icons.Outlined.ChildCare),
             Triple(ParentTab.SAFETY, "Keamanan", Icons.Rounded.Shield to Icons.Outlined.Shield),
             Triple(ParentTab.ACCOUNT, "Akun", Icons.Rounded.Person to Icons.Outlined.Person)
@@ -297,6 +454,7 @@ private fun ParentNavRail(
     NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
         val items = listOf(
             Triple(ParentTab.HOME, "Beranda", Icons.Rounded.Home to Icons.Outlined.Home),
+            Triple(ParentTab.CLASSES, "Kelas", Icons.Rounded.VideoCameraFront to Icons.Outlined.VideoCameraFront),
             Triple(ParentTab.CHILDREN, "Anak", Icons.Rounded.ChildCare to Icons.Outlined.ChildCare),
             Triple(ParentTab.SAFETY, "Keamanan", Icons.Rounded.Shield to Icons.Outlined.Shield),
             Triple(ParentTab.ACCOUNT, "Akun", Icons.Rounded.Person to Icons.Outlined.Person)

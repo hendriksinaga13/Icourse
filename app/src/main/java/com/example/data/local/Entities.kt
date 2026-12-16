@@ -161,7 +161,8 @@ data class ChapterEntity(
     val videoStreamId: String, // Siap Bunny Stream
     val videoDurationSec: Int,
     val summaryContent: String,
-    val isPublished: Boolean
+    val isPublished: Boolean,
+    val isFreePreview: Boolean = false
 )
 
 @Entity(
@@ -300,7 +301,7 @@ data class ClassSessionEntity(
         )
     ],
     indices = [
-        Index(value = ["sessionId", "childId"], unique = true),
+        Index(value = ["sessionId", "childId"]),
         Index(value = ["childId"]),
         Index(value = ["parentId"])
     ]
@@ -310,12 +311,15 @@ data class BookingEntity(
     val sessionId: String,
     val childId: String,
     val parentId: String,
-    val status: String, // HELD, CONFIRMED, RESCHEDULED, CANCELLED, COMPLETED
+    val status: String, // HELD, CONFIRMED, RESCHEDULED, CANCELLED, EXPIRED, COMPLETED
     val holdExpiresAtMs: Long?,
     val recordingConsent: Boolean,
     val reminderH1Scheduled: Boolean,
     val reminder1hScheduled: Boolean,
-    val createdAt: Long
+    val createdAt: Long,
+    val rescheduleCount: Int = 0,
+    val cancellationReason: String? = null,
+    val refundStatus: String = "NONE" // NONE, FULL_REFUND, NO_REFUND
 )
 
 @Entity(tableName = "subscription_plans")
@@ -392,4 +396,321 @@ data class SafetyReportEntity(
     val description: String,
     val status: String, // BARU, DITINJAU, SELESAI
     val createdAt: Long
+)
+
+// --- Tahap 2: Belajar Mandiri (Progres Bab, Kuis, & Lencana) ---
+
+@Entity(
+    tableName = "chapter_progress",
+    foreignKeys = [
+        ForeignKey(
+            entity = ChildProfileEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["childId"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = ChapterEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["chapterId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [
+        Index(value = ["childId", "chapterId"], unique = true),
+        Index(value = ["childId"]),
+        Index(value = ["chapterId"])
+    ]
+)
+data class ChapterProgressEntity(
+    @PrimaryKey val id: String, // "${childId}_${chapterId}"
+    val childId: String,
+    val chapterId: String,
+    val videoWatchedSec: Int = 0,
+    val videoCompleted: Boolean = false,
+    val summaryRead: Boolean = false,
+    val quizCompleted: Boolean = false,
+    val bestQuizScore: Int = 0, // 0..100
+    val quizAttemptsCount: Int = 0,
+    val starsEarnedFromChapter: Int = 0,
+    val updatedAtMs: Long = 0L
+)
+
+@Entity(
+    tableName = "quiz_attempts",
+    foreignKeys = [
+        ForeignKey(
+            entity = ChildProfileEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["childId"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = ChapterEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["chapterId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [
+        Index(value = ["childId"]),
+        Index(value = ["chapterId"])
+    ]
+)
+data class QuizAttemptEntity(
+    @PrimaryKey val id: String,
+    val childId: String,
+    val chapterId: String,
+    val scorePercent: Int,
+    val correctCount: Int,
+    val totalQuestions: Int,
+    val starsEarned: Int,
+    val completedAtMs: Long
+)
+
+@Entity(tableName = "badge_definitions")
+data class BadgeDefinitionEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val description: String,
+    val iconKey: String,
+    val colorHex: String,
+    val orderIndex: Int
+)
+
+@Entity(
+    tableName = "child_badges",
+    foreignKeys = [
+        ForeignKey(
+            entity = ChildProfileEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["childId"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = BadgeDefinitionEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["badgeId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [
+        Index(value = ["childId", "badgeId"], unique = true),
+        Index(value = ["childId"]),
+        Index(value = ["badgeId"])
+    ]
+)
+data class ChildBadgeEntity(
+    @PrimaryKey val id: String, // "${childId}_${badgeId}"
+    val childId: String,
+    val badgeId: String,
+    val unlockedAtMs: Long
+)
+
+// --- Tahap 3: Kelas Live Online (Transaksi Midtrans/Xendit & Ulasan Guru) ---
+
+@Entity(
+    tableName = "payment_transactions",
+    foreignKeys = [
+        ForeignKey(
+            entity = BookingEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["bookingId"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = UserEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["parentId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [
+        Index(value = ["bookingId"], unique = true),
+        Index(value = ["parentId"])
+    ]
+)
+data class PaymentTransactionEntity(
+    @PrimaryKey val id: String,
+    val bookingId: String,
+    val parentId: String,
+    val gateway: String, // MIDTRANS, XENDIT
+    val paymentMethod: String, // QRIS, VA_BCA, VA_BRI, VA_MANDIRI, GOPAY, OVO, DANA
+    val originalAmountIdr: Int,
+    val discountAmountIdr: Int,
+    val finalAmountIdr: Int,
+    val voucherCode: String? = null,
+    val status: String, // PENDING, PAID, REFUNDED, EXPIRED
+    val createdAtMs: Long,
+    val paidAtMs: Long? = null,
+    val refundedAtMs: Long? = null,
+    val refundReason: String? = null
+)
+
+@Entity(
+    tableName = "teacher_reviews",
+    foreignKeys = [
+        ForeignKey(
+            entity = BookingEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["bookingId"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = TeacherProfileEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["teacherId"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = UserEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["parentId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [
+        Index(value = ["bookingId"], unique = true),
+        Index(value = ["teacherId"]),
+        Index(value = ["parentId"])
+    ]
+)
+data class TeacherReviewEntity(
+    @PrimaryKey val id: String,
+    val bookingId: String,
+    val teacherId: String,
+    val parentId: String,
+    val rating: Int, // 1..5
+    val comment: String,
+    val createdAtMs: Long
+)
+
+// --- Tahap 4: Panel Guru & Panel Admin Operasional ---
+
+@Entity(
+    tableName = "teacher_availability_slots",
+    foreignKeys = [
+        ForeignKey(
+            entity = TeacherProfileEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["teacherId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["teacherId"])]
+)
+data class TeacherAvailabilitySlotEntity(
+    @PrimaryKey val id: String,
+    val teacherId: String,
+    val dayOfWeek: Int, // 1 (Senin) .. 7 (Minggu)
+    val startTimeHHmm: String,
+    val endTimeHHmm: String,
+    val isActive: Boolean = true
+)
+
+@Entity(
+    tableName = "session_attendances",
+    foreignKeys = [
+        ForeignKey(
+            entity = ClassSessionEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["sessionId"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = BookingEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["bookingId"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = ChildProfileEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["childId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [
+        Index(value = ["sessionId", "childId"], unique = true),
+        Index(value = ["bookingId"]),
+        Index(value = ["childId"])
+    ]
+)
+data class SessionAttendanceEntity(
+    @PrimaryKey val id: String, // "${sessionId}_${childId}"
+    val sessionId: String,
+    val bookingId: String,
+    val childId: String,
+    val status: String, // HADIR, IZIN, TIDAK_HADIR
+    val recordedAtMs: Long
+)
+
+@Entity(
+    tableName = "teacher_student_notes",
+    foreignKeys = [
+        ForeignKey(
+            entity = ClassSessionEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["sessionId"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = TeacherProfileEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["teacherId"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = ChildProfileEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["childId"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = UserEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["parentId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [
+        Index(value = ["sessionId", "childId"], unique = true),
+        Index(value = ["teacherId"]),
+        Index(value = ["childId"]),
+        Index(value = ["parentId"])
+    ]
+)
+data class TeacherStudentNoteEntity(
+    @PrimaryKey val id: String, // "note_${sessionId}_${childId}"
+    val sessionId: String,
+    val teacherId: String,
+    val childId: String,
+    val parentId: String,
+    val summaryNote: String,
+    val nextStepNote: String,
+    val createdAtMs: Long
+)
+
+@Entity(
+    tableName = "teacher_payouts",
+    foreignKeys = [
+        ForeignKey(
+            entity = TeacherProfileEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["teacherId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["teacherId"])]
+)
+data class TeacherPayoutEntity(
+    @PrimaryKey val id: String,
+    val teacherId: String,
+    val amountIdr: Int,
+    val sessionsCount: Int,
+    val bankChannel: String,
+    val status: String, // PENDING, PAID, REJECTED
+    val requestedAtMs: Long,
+    val processedAtMs: Long? = null,
+    val adminNote: String? = null
 )

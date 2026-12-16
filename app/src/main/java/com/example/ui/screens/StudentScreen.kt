@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +27,7 @@ import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.VideoCall
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -38,11 +41,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.ui.IcourseUiState
 import com.example.ui.components.ChildAvatarBadge
 import com.example.ui.components.StudyLimitProgressBar
+import com.example.ui.components.formatEpochInTimezone
 import com.example.ui.theme.CoralOrangeContainer
 import com.example.ui.theme.CoralOrangeSecondary
 import com.example.ui.theme.DangerRed
@@ -59,9 +64,9 @@ import com.example.ui.theme.SunnyGoldContainer
 @Composable
 fun StudentModeScreen(
     state: IcourseUiState,
+    onOpenSubject: (String) -> Unit,
     onRequestExitToParent: () -> Unit,
     onRequestUnlockLimit: (String) -> Unit,
-    onSimulateStudy: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     // Mencegah anak keluar dari Mode Siswa tanpa verifikasi PIN Orang Tua
@@ -69,6 +74,7 @@ fun StudentModeScreen(
         onRequestExitToParent()
     }
 
+    val context = LocalContext.current
     val child = state.selectedChild
     val gradeMap = remember(state.allGrades) { state.allGrades.associateBy { it.id } }
 
@@ -94,6 +100,18 @@ fun StudentModeScreen(
     val childChapters = remember(state.chapters, child.gradeId) {
         state.chapters.filter { it.gradeId == child.gradeId }
     }
+    val unlockedBadgeIds = remember(state.childBadges, child.id) {
+        state.unlockedBadgeIdsFor(child.id)
+    }
+    val hasActiveSub = state.hasActiveSubscription(child.id)
+    val upcomingLiveBookings = remember(state.bookings, state.sessions, child.id) {
+        val sessionMap = state.sessions.associateBy { it.id }
+        state.bookings
+            .filter { it.childId == child.id && it.status in listOf("CONFIRMED", "RESCHEDULED") }
+            .mapNotNull { b -> sessionMap[b.sessionId]?.let { s -> b to s } }
+            .sortedBy { it.second.startEpochMs }
+    }
+    val tzCode = state.parent?.timezone ?: "WIB"
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -121,7 +139,7 @@ fun StudentModeScreen(
                                 color = MaterialTheme.colorScheme.onBackground
                             )
                             Text(
-                                text = "$childGradeName • Ayo kumpulkan bintang hari ini!",
+                                text = "$childGradeName • ${if (hasActiveSub) "Langganan Aktif" else "Mode Coba Gratis"}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -149,7 +167,7 @@ fun StudentModeScreen(
                             contentColor = SkyBluePrimary
                         ) {
                             Text(
-                                text = "${child.badgesCount} Lencana",
+                                text = "${unlockedBadgeIds.size} Lencana",
                                 style = MaterialTheme.typography.labelLarge,
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                             )
@@ -212,13 +230,18 @@ fun StudentModeScreen(
         } else {
             item {
                 Text(
-                    text = "Mata Pelajaran $childGradeName",
+                    text = "Belajar Mandiri — $childGradeName",
                     style = MaterialTheme.typography.titleLarge
                 )
             }
 
             items(state.subjects, key = { it.id }) { subject ->
-                val chapter = childChapters.firstOrNull { it.subjectId == subject.id }
+                val subjectChapters = childChapters.filter { it.subjectId == subject.id }.sortedBy { it.orderIndex }
+                val completedChapters = subjectChapters.count { ch ->
+                    val p = state.progressFor(child.id, ch.id)
+                    p?.videoCompleted == true && p.summaryRead && p.quizCompleted
+                }
+                val firstChapter = subjectChapters.firstOrNull()
                 val (icon, containerColor, accentColor) = when (subject.iconKey) {
                     "math" -> Triple(Icons.Rounded.Calculate, SkyBlueContainer, SkyBluePrimary)
                     "science" -> Triple(Icons.Rounded.Science, LeafGreenContainer, LeafGreenSuccess)
@@ -255,20 +278,20 @@ fun StudentModeScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(subject.name, style = MaterialTheme.typography.titleLarge)
                                 Text(
-                                    text = chapter?.title ?: "Materi siap dipelajari",
+                                    text = "$completedChapters/${subjectChapters.size} Bab Tuntas • Video, Rangkuman & Kuis",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
 
-                        if (chapter != null) {
+                        if (firstChapter != null) {
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = MaterialTheme.colorScheme.surfaceVariant
                             ) {
                                 Text(
-                                    text = "Ringkasan Bab 1: ${chapter.summaryContent}",
+                                    text = "Bab 1: ${firstChapter.title}",
                                     style = MaterialTheme.typography.bodySmall,
                                     modifier = Modifier.padding(12.dp)
                                 )
@@ -276,7 +299,7 @@ fun StudentModeScreen(
                         }
 
                         Button(
-                            onClick = { onSimulateStudy(child.id) },
+                            onClick = { onOpenSubject(subject.id) },
                             shape = RoundedCornerShape(16.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = accentColor),
                             modifier = Modifier
@@ -286,10 +309,62 @@ fun StudentModeScreen(
                         ) {
                             Icon(Icons.Rounded.PlayCircle, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text("Latihan Singkat (+15 mnt & +10 ★)")
+                            Text("Buka Materi ${subject.name}")
                         }
                     }
                 }
+            }
+        }
+
+        if (upcomingLiveBookings.isNotEmpty()) {
+            item {
+                Text(
+                    text = "Jadwal Kelas Live Terdekat",
+                    style = MaterialTheme.typography.titleLarge
+                )
+            }
+            items(upcomingLiveBookings, key = { it.first.id }) { (_, session) ->
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.5.dp, LeafGreenSuccess.copy(alpha = 0.5f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(session.title, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = formatEpochInTimezone(session.startEpochMs, tzCode),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = SkyBluePrimary
+                        )
+                        Button(
+                            onClick = {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(session.meetingUrl))
+                                runCatching { context.startActivity(intent) }
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = LeafGreenSuccess),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                        ) {
+                            Icon(Icons.Rounded.VideoCall, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Masuk Kelas ${session.meetingProvider.replace("_", " ")}")
+                        }
+                    }
+                }
+            }
+        }
+
+        if (state.badgeDefinitions.isNotEmpty()) {
+            item {
+                StudentBadgesShowcase(
+                    badgeDefinitions = state.badgeDefinitions,
+                    unlockedIds = unlockedBadgeIds
+                )
             }
         }
 
@@ -306,7 +381,7 @@ fun StudentModeScreen(
                 ) {
                     Icon(Icons.Rounded.Shield, contentDescription = null, tint = LeafGreenSuccess)
                     Text(
-                        text = "Ruang belajar aman: bebas iklan & tanpa fitur pesan pribadi.",
+                        text = "Ruang belajar aman: bebas iklan, tanpa tombol bayar, & tanpa pesan pribadi.",
                         style = MaterialTheme.typography.bodySmall,
                         color = OnLeafGreenContainer
                     )

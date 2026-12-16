@@ -84,6 +84,7 @@ import com.example.ui.components.ChildAvatarBadge
 import com.example.ui.components.ChildAvatarOptions
 import com.example.ui.components.MetricPill
 import com.example.ui.components.StudyLimitProgressBar
+import com.example.ui.components.formatEpochInTimezone
 import com.example.ui.theme.CoralOrangeContainer
 import com.example.ui.theme.CoralOrangeSecondary
 import com.example.ui.theme.DangerRed
@@ -96,9 +97,6 @@ import com.example.ui.theme.SkyBlueContainer
 import com.example.ui.theme.SkyBluePrimary
 import com.example.ui.theme.SunnyGoldContainer
 import com.example.ui.theme.SunnyGoldTertiary
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 @Composable
 fun ParentHomeTab(
@@ -106,6 +104,10 @@ fun ParentHomeTab(
     onSelectChild: (String) -> Unit,
     onAddChild: () -> Unit,
     onEnterStudentMode: (String) -> Unit,
+    onOpenChildProgress: (String) -> Unit,
+    onOpenSubscription: (String) -> Unit,
+    onOpenLiveClassesTab: () -> Unit,
+    onOpenTeacherDetail: (String) -> Unit,
     onGoToChildrenTab: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -140,7 +142,7 @@ fun ParentHomeTab(
                             .padding(12.dp)
                     ) {
                         Text(
-                            text = "Tahap 1 Aktif: SD Kelas 4–6",
+                            text = "Tahap 4 Aktif: MVP Lengkap 4 Peran",
                             style = MaterialTheme.typography.labelMedium,
                             color = SkyBluePrimary,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
@@ -229,9 +231,7 @@ fun ParentHomeTab(
 
         if (selectedChild != null) {
             item {
-                val activeSub = state.subscriptions.firstOrNull {
-                    it.childId == selectedChild.id && it.status == "ACTIVE"
-                }
+                val activeSub = state.activeSubscriptionFor(selectedChild.id)
                 val subLabel = if (activeSub != null) {
                     val planName = state.subscriptionPlans.firstOrNull { it.id == activeSub.planId }?.name
                         ?: "Aktif"
@@ -239,6 +239,7 @@ fun ParentHomeTab(
                 } else {
                     "Belum berlangganan Belajar Mandiri"
                 }
+                val unlockedCount = state.unlockedBadgeIdsFor(selectedChild.id).size
 
                 Card(
                     shape = RoundedCornerShape(22.dp),
@@ -265,6 +266,7 @@ fun ParentHomeTab(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Surface(
+                                    onClick = { onOpenSubscription(selectedChild.id) },
                                     shape = RoundedCornerShape(8.dp),
                                     color = if (activeSub != null) LeafGreenContainer else SunnyGoldContainer,
                                     modifier = Modifier.padding(top = 4.dp)
@@ -292,7 +294,7 @@ fun ParentHomeTab(
                             )
                             MetricPill(
                                 label = "Lencana",
-                                value = "${selectedChild.badgesCount}",
+                                value = "$unlockedCount",
                                 containerColor = SkyBlueContainer,
                                 contentColor = SkyBluePrimary,
                                 modifier = Modifier.weight(1f)
@@ -335,31 +337,80 @@ fun ParentHomeTab(
                                 Text("Atur")
                             }
                         }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { onOpenChildProgress(selectedChild.id) },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(46.dp)
+                                    .testTag("home_open_progress_button")
+                            ) {
+                                Text("Progres Anak")
+                            }
+                            OutlinedButton(
+                                onClick = { onOpenSubscription(selectedChild.id) },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(46.dp)
+                                    .testTag("home_open_subscription_button")
+                            ) {
+                                Text("Langganan")
+                            }
+                        }
                     }
                 }
             }
         }
 
         item {
-            Text(
-                text = "Jadwal Kelas Online Mendatang",
-                style = MaterialTheme.typography.titleLarge
-            )
-            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Jadwal Kelas Online Mendatang",
+                    style = MaterialTheme.typography.titleLarge
+                )
+                TextButton(
+                    onClick = onOpenLiveClassesTab,
+                    modifier = Modifier.testTag("home_open_live_classes_button")
+                ) {
+                    Text("Cari Kelas")
+                }
+            }
+            Spacer(Modifier.height(6.dp))
             val childBookings = state.bookings.filter {
-                selectedChild == null || it.childId == selectedChild.id
+                (selectedChild == null || it.childId == selectedChild.id) &&
+                    it.status in listOf("HELD", "CONFIRMED", "RESCHEDULED")
             }
             if (childBookings.isEmpty()) {
                 Card(
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                 ) {
-                    Text(
-                        text = "Belum ada jadwal kelas live untuk anak ini. Fitur pemesanan kelas lengkap (hold 15 menit, WIB/WITA/WIT, voucher) siap dilanjutkan pada Tahap 3.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(16.dp)
-                    )
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Belum ada jadwal kelas live aktif untuk anak ini. Pesan Kelas Privat, Kelompok Kecil, atau Reguler dengan tahan slot 15 menit & voucher.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Button(
+                            onClick = onOpenLiveClassesTab,
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("Jelajahi Kelas Live")
+                        }
+                    }
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -368,6 +419,7 @@ fun ParentHomeTab(
                         val teacher = state.teachers.firstOrNull { it.id == session?.teacherId }
                         if (session != null) {
                             Card(
+                                onClick = onOpenLiveClassesTab,
                                 shape = RoundedCornerShape(18.dp),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
@@ -392,12 +444,12 @@ fun ParentHomeTab(
                                         )
                                     }
                                     Text(
-                                        text = "Pengajar: ${teacher?.displayName ?: "-"} • ${session.meetingProvider} • Pengingat H-1 & 1 jam aktif",
+                                        text = "Pengajar: ${teacher?.displayName ?: "-"} • ${session.meetingProvider.replace("_", " ")} • Status: ${booking.status}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Text(
-                                        text = "Waktu: ${formatEpochForTimezone(session.startEpochMs, state.parent?.timezone ?: "WIB")}",
+                                        text = "Waktu: ${formatEpochInTimezone(session.startEpochMs, state.parent?.timezone ?: "WIB")}",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = SkyBluePrimary
                                     )
@@ -419,6 +471,7 @@ fun ParentHomeTab(
             LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(verifiedTeachers, key = { it.id }) { teacher ->
                     Card(
+                        onClick = { onOpenTeacherDetail(teacher.id) },
                         shape = RoundedCornerShape(18.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
@@ -480,6 +533,8 @@ fun ParentChildrenTab(
     onResetDailyLimit: (String) -> Unit,
     onSimulateStudy: (String) -> Unit,
     onEnterStudentMode: (String) -> Unit,
+    onOpenChildProgress: (String) -> Unit,
+    onOpenSubscription: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val gradeMap = remember(state.allGrades) { state.allGrades.associateBy { it.id } }
@@ -625,6 +680,30 @@ fun ParentChildrenTab(
                             modifier = Modifier.testTag("reset_limit_${child.id}")
                         ) {
                             Icon(Icons.Rounded.Refresh, contentDescription = "Reset batas harian", modifier = Modifier.size(18.dp))
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { onOpenChildProgress(child.id) },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("child_progress_${child.id}")
+                        ) {
+                            Text("Progres Belajar")
+                        }
+                        OutlinedButton(
+                            onClick = { onOpenSubscription(child.id) },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("child_subscription_${child.id}")
+                        ) {
+                            Text(if (state.hasActiveSubscription(child.id)) "Langganan Aktif" else "Langganan")
                         }
                     }
                 }
@@ -1221,9 +1300,4 @@ fun ParentAccountTab(
             }
         }
     }
-}
-
-private fun formatEpochForTimezone(epochMs: Long, tzCode: String): String {
-    val formatter = SimpleDateFormat("EEE, dd MMM yyyy • HH:mm", Locale("id", "ID"))
-    return "${formatter.format(Date(epochMs))} $tzCode"
 }

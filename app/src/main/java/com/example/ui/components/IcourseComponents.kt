@@ -415,3 +415,135 @@ fun MetricPill(
         }
     }
 }
+
+interface VideoStreamResolver {
+    fun resolveHlsUrl(videoStreamId: String): String
+}
+
+object DefaultBunnyStreamResolver : VideoStreamResolver {
+    override fun resolveHlsUrl(videoStreamId: String): String =
+        "https://vz-icourse-cdn.b-cdn.net/$videoStreamId/playlist.m3u8"
+}
+
+fun formatRupiahIdr(amount: Int): String {
+    val nf = java.text.NumberFormat.getCurrencyInstance(java.util.Locale("id", "ID"))
+    nf.maximumFractionDigits = 0
+    return nf.format(amount)
+}
+
+fun formatDurationMmSs(totalSeconds: Int): String {
+    val safe = totalSeconds.coerceAtLeast(0)
+    val mins = safe / 60
+    val secs = safe % 60
+    return "%02d:%02d".format(mins, secs)
+}
+
+fun formatCountdownMmSs(remainingMs: Long): String {
+    val totalSec = (remainingMs / 1000L).coerceAtLeast(0L).toInt()
+    return formatDurationMmSs(totalSec)
+}
+
+fun formatEpochInTimezone(epochMs: Long, tzCode: String): String {
+    val normalized = when (tzCode.uppercase()) {
+        "WITA" -> "WITA"
+        "WIT" -> "WIT"
+        else -> "WIB"
+    }
+    val gmtId = when (normalized) {
+        "WITA" -> "GMT+08:00"
+        "WIT" -> "GMT+09:00"
+        else -> "GMT+07:00"
+    }
+    val formatter = java.text.SimpleDateFormat("EEE, dd MMM yyyy • HH:mm", java.util.Locale("id", "ID"))
+    formatter.timeZone = java.util.TimeZone.getTimeZone(gmtId)
+    return "${formatter.format(java.util.Date(epochMs))} $normalized"
+}
+
+fun badgeVisualForKey(iconKey: String): Triple<ImageVector, Color, Color> = when (iconKey) {
+    "video" -> Triple(Icons.Rounded.RocketLaunch, SkyBlueContainer, SkyBluePrimary)
+    "summary" -> Triple(Icons.Rounded.AutoAwesome, LeafGreenContainer, LeafGreenSuccess)
+    "quiz" -> Triple(Icons.Rounded.School, CoralOrangeContainer, CoralOrangeSecondary)
+    "trophy" -> Triple(Icons.Rounded.Star, SunnyGoldContainer, Color(0xFFC28100))
+    "star" -> Triple(Icons.Rounded.Star, Color(0xFFEDE9FE), Color(0xFF6D28D9))
+    else -> Triple(Icons.Rounded.Explore, SkyBlueContainer, SkyBluePrimary)
+}
+
+@Composable
+fun BadgeUnlockedDialog(
+    badges: List<com.example.data.local.BadgeDefinitionEntity>,
+    onDismiss: () -> Unit
+) {
+    if (badges.isEmpty()) return
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(SunnyGoldContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Star,
+                    contentDescription = null,
+                    tint = Color(0xFFC28100),
+                    modifier = Modifier.size(34.dp)
+                )
+            }
+        },
+        title = {
+            Text(
+                text = if (badges.size == 1) "Hore! Lencana Baru Terbuka!" else "Hore! ${badges.size} Lencana Baru Terbuka!",
+                style = MaterialTheme.typography.titleLarge
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                badges.forEach { badge ->
+                    val (icon, bg, tint) = badgeVisualForKey(badge.iconKey)
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = bg)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = tint,
+                                modifier = Modifier.size(28.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = badge.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = badge.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("dismiss_badge_unlocked_button")
+            ) {
+                Text("Keren, Lanjutkan!")
+            }
+        }
+    )
+}
