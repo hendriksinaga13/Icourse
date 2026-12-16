@@ -26,10 +26,14 @@ const firebaseConfig = {
     'gen-lang-client-0926446594.firebasestorage.app',
   messagingSenderId:
     import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '165383971653',
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || ''
+  ...(import.meta.env.VITE_FIREBASE_APP_ID
+    ? { appId: import.meta.env.VITE_FIREBASE_APP_ID }
+    : {})
 };
 
-export const isFirebaseConfigured = Boolean(firebaseConfig.apiKey);
+export const isFirebaseConfigured = Boolean(
+  firebaseConfig.apiKey && firebaseConfig.projectId
+);
 
 let appInstance: FirebaseApp | null = null;
 let authInstance: Auth | null = null;
@@ -51,7 +55,7 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 export async function signInWithGoogle(): Promise<User> {
   if (!auth) {
     throw new Error(
-      'Konfigurasi Firebase Web (.env) belum diisi. Lengkapi VITE_FIREBASE_API_KEY terlebih dahulu.'
+      'Konfigurasi Firebase Web (.env) belum ditemukan. Periksa VITE_FIREBASE_API_KEY pada build environment.'
     );
   }
   const result = await signInWithPopup(auth, googleProvider);

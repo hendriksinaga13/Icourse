@@ -7,20 +7,16 @@ Portal web berbasis **React + TypeScript + Vite + Firebase Web SDK** yang terhub
 - **Portal Web (`web-admin/`)**: Fokus 100% untuk **Admin** dan **Guru Terverifikasi**.
 
 ## Build & Deploy Otomatis di GitHub (GitHub Pages)
-Repositori sudah dilengkapi workflow `.github/workflows/deploy-web-admin.yml`:
+Repositori sudah dilengkapi workflow `.github/workflows/deploy-web-admin.yml` yang otomatis mengonfigurasi `.env.production` Firebase Web dari `app/google-services.json` dan `app/src/main/res/values/firebase_applet_config.xml` (atau dari GitHub Repository Secrets `VITE_FIREBASE_API_KEY` & `VITE_FIREBASE_APP_ID` jika Anda mengisinya secara manual):
 1. Push proyek ini ke GitHub melalui tombol **GitHub** di AI Studio.
-2. Di repositori GitHub Anda, buka **Settings -> Secrets and variables -> Actions**, lalu tambahkan **Repository secrets**:
-   - `VITE_FIREBASE_API_KEY` (dari Firebase Console -> Project Settings -> Web App)
-   - `VITE_FIREBASE_APP_ID` (dari Firebase Console -> Project Settings -> Web App)
-3. Buka **Settings -> Pages**, pilih **Source: GitHub Actions**.
-4. Setiap push ke `main`/`master` (atau klik **Run workflow** di tab **Actions**), GitHub otomatis mem-build `web-admin/` dan menayangkannya di GitHub Pages.
-5. Tambahkan domain GitHub Pages Anda (misal `username.github.io`) ke **Firebase Console -> Authentication -> Settings -> Authorized domains** agar Login Google berjalan lancar.
+2. Di repositori GitHub Anda, buka **Settings → Pages → Source**, lalu pilih **GitHub Actions**.
+3. Setiap push ke `main`/`master` (atau klik **Run workflow** di tab **Actions**), GitHub otomatis mem-build `web-admin/` dan menayangkannya di GitHub Pages.
+4. Tambahkan domain GitHub Pages Anda (misal `username.github.io`) ke **Firebase Console → Authentication → Settings → Authorized domains** agar Login Google berjalan lancar.
 
 ## Cara Menjalankan di Lokal
+File `web-admin/.env` sudah terkonfigurasi untuk lokal (diabaikan oleh `.gitignore`). Jalankan:
 ```bash
 cd web-admin
-cp .env.example .env
-# Isi VITE_FIREBASE_API_KEY dan VITE_FIREBASE_APP_ID di .env
 npm install
 npm run dev
 ```

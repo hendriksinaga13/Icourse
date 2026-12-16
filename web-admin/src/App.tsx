@@ -93,7 +93,15 @@ export default function App() {
     try {
       await signInWithGoogle();
     } catch (err) {
-      setErrorMsg((err as Error).message);
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/unauthorized-domain') {
+        const host = typeof window !== 'undefined' ? window.location.hostname : 'domain-anda';
+        setErrorMsg(
+          `Domain "${host}" belum diizinkan di Firebase Auth. Tambahkan "${host}" pada Firebase Console -> Authentication -> Settings -> Authorized domains.`
+        );
+      } else {
+        setErrorMsg((err as Error).message);
+      }
     }
   };
 
