@@ -35,9 +35,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SubscriptionEntity::class,
         VoucherEntity::class,
         FaqItemEntity::class,
-        SafetyReportEntity::class
+        SafetyReportEntity::class,
+        DataPrivacyRequestEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class IcourseDatabase : RoomDatabase() {
@@ -313,6 +314,34 @@ abstract class IcourseDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `safety_reports` ADD COLUMN `ticketCode` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `safety_reports` ADD COLUMN `priority` TEXT NOT NULL DEFAULT 'NORMAL'")
+                db.execSQL("ALTER TABLE `safety_reports` ADD COLUMN `targetReference` TEXT")
+                db.execSQL("ALTER TABLE `safety_reports` ADD COLUMN `adminResponseNote` TEXT")
+                db.execSQL("ALTER TABLE `safety_reports` ADD COLUMN `updatedAtMs` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `data_privacy_requests` (
+                        `id` TEXT NOT NULL,
+                        `parentId` TEXT NOT NULL,
+                        `requestType` TEXT NOT NULL,
+                        `targetChildId` TEXT,
+                        `notes` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `responseNote` TEXT,
+                        `createdAtMs` INTEGER NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`parentId`) REFERENCES `users`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_data_privacy_requests_parentId` ON `data_privacy_requests` (`parentId`)")
+            }
+        }
+
         fun getInstance(context: Context): IcourseDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -320,7 +349,7 @@ abstract class IcourseDatabase : RoomDatabase() {
                     IcourseDatabase::class.java,
                     "icourse_mvp.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { INSTANCE = it }
             }

@@ -395,7 +395,12 @@ data class SafetyReportEntity(
     val category: String, // KEAMANAN_ANAK, GURU, MATERI, PEMBAYARAN, TEKNIS
     val description: String,
     val status: String, // BARU, DITINJAU, SELESAI
-    val createdAt: Long
+    val createdAt: Long,
+    val ticketCode: String = "",
+    val priority: String = "NORMAL", // DARURAT, TINGGI, NORMAL
+    val targetReference: String? = null,
+    val adminResponseNote: String? = null,
+    val updatedAtMs: Long = 0L
 )
 
 // --- Tahap 2: Belajar Mandiri (Progres Bab, Kuis, & Lencana) ---
@@ -714,3 +719,30 @@ data class TeacherPayoutEntity(
     val processedAtMs: Long? = null,
     val adminNote: String? = null
 )
+
+// --- Tahap 5: Pusat Bantuan & Hak Subjek Data UU PDP ---
+
+@Entity(
+    tableName = "data_privacy_requests",
+    foreignKeys = [
+        ForeignKey(
+            entity = UserEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["parentId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["parentId"])]
+)
+data class DataPrivacyRequestEntity(
+    @PrimaryKey val id: String,
+    val parentId: String,
+    val requestType: String, // EKSPOR_DATA, PERBAIKAN_DATA, HAPUS_DATA_ANAK, CABUT_PERSETUJUAN_REKAMAN
+    val targetChildId: String? = null,
+    val notes: String,
+    val status: String, // DIAJUKAN, DIPROSES, SELESAI
+    val responseNote: String? = null,
+    val createdAtMs: Long,
+    val updatedAtMs: Long
+)
+

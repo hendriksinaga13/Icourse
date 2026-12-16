@@ -3,6 +3,8 @@ package com.example.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.data.legal.LegalDocumentTab
+import com.example.data.legal.LegalDocumentsContent
 import com.example.data.local.BadgeDefinitionEntity
 import com.example.data.local.BookingEntity
 import com.example.data.local.ChapterEntity
@@ -11,6 +13,7 @@ import com.example.data.local.ChildBadgeEntity
 import com.example.data.local.ChildProfileEntity
 import com.example.data.local.ClassSessionEntity
 import com.example.data.local.ClassTypeEntity
+import com.example.data.local.DataPrivacyRequestEntity
 import com.example.data.local.EducationLevelEntity
 import com.example.data.local.FaqItemEntity
 import com.example.data.local.GradeEntity
@@ -75,6 +78,7 @@ sealed interface ParentSubScreen {
     data class SubscriptionCenter(val initialChildId: String? = null) : ParentSubScreen
     data class LiveCheckout(val bookingId: String) : ParentSubScreen
     data class TeacherDetail(val teacherId: String) : ParentSubScreen
+    data class LegalDocuments(val initialTab: LegalDocumentTab = LegalDocumentTab.SUMMARY) : ParentSubScreen
 }
 
 sealed interface PendingPinAction {
@@ -129,6 +133,8 @@ data class IcourseUiState(
     val allVouchers: List<VoucherEntity> = emptyList(),
     val faqs: List<FaqItemEntity> = emptyList(),
     val safetyReports: List<SafetyReportEntity> = emptyList(),
+    val dataPrivacyRequests: List<DataPrivacyRequestEntity> = emptyList(),
+    val allDataPrivacyRequests: List<DataPrivacyRequestEntity> = emptyList(),
     val activeRole: UserRole = UserRole.PARENT,
     val parentTab: ParentTab = ParentTab.HOME,
     val parentSubScreen: ParentSubScreen = ParentSubScreen.None,
@@ -138,6 +144,8 @@ data class IcourseUiState(
     val childEditor: ChildEditorState? = null,
     val showRoleSwitcher: Boolean = false,
     val showLegalDialog: Boolean = false,
+    val legalDialogInitialTab: LegalDocumentTab = LegalDocumentTab.SUMMARY,
+    val exportedPdpSummary: String? = null,
     val pendingPinAction: PendingPinAction? = null,
     val pinError: String? = null,
     val newlyUnlockedBadges: List<BadgeDefinitionEntity> = emptyList(),
@@ -154,6 +162,12 @@ data class IcourseUiState(
 
     val isConsentAccepted: Boolean
         get() = consent?.pdpAccepted == true
+
+    val hasPendingLegalUpdate: Boolean
+        get() = consent != null && (
+            consent.termsVersion != LegalDocumentsContent.TERMS_VERSION ||
+                consent.privacyVersion != LegalDocumentsContent.PRIVACY_VERSION
+            )
 
     fun activeSubscriptionFor(childId: String): SubscriptionEntity? {
         val now = System.currentTimeMillis()
@@ -217,6 +231,8 @@ private data class SessionUiControl(
     val childEditor: ChildEditorState? = null,
     val showRoleSwitcher: Boolean = false,
     val showLegalDialog: Boolean = false,
+    val legalDialogInitialTab: LegalDocumentTab = LegalDocumentTab.SUMMARY,
+    val exportedPdpSummary: String? = null,
     val pendingPinAction: PendingPinAction? = null,
     val pinError: String? = null,
     val newlyUnlockedBadges: List<BadgeDefinitionEntity> = emptyList(),
@@ -276,7 +292,9 @@ private data class TeacherOpsBundle(
 
 private data class SupportBundle(
     val faqs: List<FaqItemEntity>,
-    val reports: List<SafetyReportEntity>
+    val reports: List<SafetyReportEntity>,
+    val privacyRequests: List<DataPrivacyRequestEntity>,
+    val allPrivacyRequests: List<DataPrivacyRequestEntity>
 )
 
 class IcourseViewModel(private val repository: IcourseRepository) : ViewModel() {
@@ -430,9 +448,11 @@ class IcourseViewModel(private val repository: IcourseRepository) : ViewModel() 
 
     private val supportFlow = combine(
         repository.observeFaqItems(),
-        repository.observeSafetyReports()
-    ) { faqs, reports ->
-        SupportBundle(faqs, reports)
+        repository.observeSafetyReports(),
+        repository.observeParentDataPrivacyRequests(),
+        repository.observeAllDataPrivacyRequests()
+    ) { faqs, reports, privacyRequests, allPrivacyRequests ->
+        SupportBundle(faqs, reports, privacyRequests, allPrivacyRequests)
     }
 
     val uiState: StateFlow<IcourseUiState> = combine(
@@ -485,6 +505,8 @@ class IcourseViewModel(private val repository: IcourseRepository) : ViewModel() 
             allVouchers = ops.allVouchers,
             faqs = support.faqs,
             safetyReports = support.reports,
+            dataPrivacyRequests = support.privacyRequests,
+            allDataPrivacyRequests = support.allPrivacyRequests,
             activeRole = ctrl.activeRole,
             parentTab = ctrl.parentTab,
             parentSubScreen = ctrl.parentSubScreen,
@@ -494,6 +516,8 @@ class IcourseViewModel(private val repository: IcourseRepository) : ViewModel() 
             childEditor = ctrl.childEditor,
             showRoleSwitcher = ctrl.showRoleSwitcher,
             showLegalDialog = ctrl.showLegalDialog,
+            legalDialogInitialTab = ctrl.legalDialogInitialTab,
+            exportedPdpSummary = ctrl.exportedPdpSummary,
             pendingPinAction = ctrl.pendingPinAction,
             pinError = ctrl.pinError,
             newlyUnlockedBadges = ctrl.newlyUnlockedBadges,
@@ -985,12 +1009,25 @@ class IcourseViewModel(private val repository: IcourseRepository) : ViewModel() 
         sessionControl.update { it.copy(pendingPinAction = null, pinError = null) }
     }
 
-    fun openLegalDialog() {
-        sessionControl.update { it.copy(showLegalDialog = true) }
+    fun openLegalDialog(tab: LegalDocumentTab = LegalDocumentTab.SUMMARY) {
+        sessionControl.update { it.copy(showLegalDialog = true, legalDialogInitialTab = tab) }
     }
 
     fun dismissLegalDialog() {
         sessionControl.update { it.copy(showLegalDialog = false) }
+    }
+
+    fun openLegalDocumentsScreen(tab: LegalDocumentTab = LegalDocumentTab.SUMMARY) {
+        sessionControl.update {
+            it.copy(parentSubScreen = ParentSubScreen.LegalDocuments(tab))
+        }
+    }
+
+    fun acknowledgeLatestLegalVersion() {
+        viewModelScope.launch {
+            repository.acknowledgeLatestLegalVersion()
+            showSnackbar("Persetujuan versi terbaru (${LegalDocumentsContent.PRIVACY_VERSION}) tersimpan.")
+        }
     }
 
     fun openAddChildEditor() {
@@ -1108,13 +1145,25 @@ class IcourseViewModel(private val repository: IcourseRepository) : ViewModel() 
         }
     }
 
-    fun submitSafetyReport(category: String, description: String, onSuccess: () -> Unit) {
+    fun submitSafetyReport(
+        category: String,
+        description: String,
+        targetReference: String? = null,
+        onSuccess: (ticketCode: String) -> Unit = {}
+    ) {
         val role = sessionControl.value.activeRole
+        val teacherUserId = if (role == UserRole.TEACHER) uiState.value.selectedTeacher?.userId else null
         viewModelScope.launch {
-            val result = repository.submitSafetyReport(role, category, description)
-            result.onSuccess {
-                onSuccess()
-                showSnackbar("Laporan keamanan terkirim ke tim Admin icourse.")
+            val result = repository.submitSafetyReport(
+                reporterRole = role,
+                category = category,
+                description = description,
+                targetReference = targetReference,
+                reporterUserId = teacherUserId
+            )
+            result.onSuccess { report ->
+                onSuccess(report.ticketCode)
+                showSnackbar("Laporan terkirim (${report.ticketCode}) dengan prioritas ${report.priority}.")
             }.onFailure { err ->
                 showSnackbar(err.message ?: "Gagal mengirim laporan.")
             }
@@ -1282,11 +1331,96 @@ class IcourseViewModel(private val repository: IcourseRepository) : ViewModel() 
         }
     }
 
-    fun updateSafetyReportStatus(reportId: String, newStatus: String) {
+    fun updateSafetyReportStatus(
+        reportId: String,
+        newStatus: String,
+        adminResponseNote: String? = null
+    ) {
         viewModelScope.launch {
-            repository.updateSafetyReportStatus(reportId, newStatus)
-            showSnackbar("Status laporan diperbarui menjadi $newStatus.")
+            val result = repository.updateSafetyReportStatus(reportId, newStatus, adminResponseNote)
+            result.onSuccess { updated ->
+                showSnackbar("Laporan ${updated.ticketCode.ifBlank { reportId }} diperbarui menjadi $newStatus.")
+            }.onFailure { err ->
+                showSnackbar(err.message ?: "Gagal memperbarui laporan.")
+            }
         }
+    }
+
+    // --- Tahap 5: Pusat Bantuan, CMS FAQ Admin, & Portal Hak Subjek Data UU PDP ---
+
+    fun saveFaqItemByAdmin(
+        existingId: String?,
+        category: String,
+        question: String,
+        answer: String,
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val result = repository.saveFaqItem(existingId, category, question, answer)
+            result.onSuccess {
+                onSuccess()
+                showSnackbar("FAQ berhasil disimpan ke Pusat Bantuan.")
+            }.onFailure { err ->
+                showSnackbar(err.message ?: "Gagal menyimpan FAQ.")
+            }
+        }
+    }
+
+    fun deleteFaqItemByAdmin(faqId: String) {
+        viewModelScope.launch {
+            repository.deleteFaqItem(faqId)
+            showSnackbar("FAQ dihapus dari Pusat Bantuan.")
+        }
+    }
+
+    fun submitDataPrivacyRequest(
+        requestType: String,
+        targetChildId: String?,
+        notes: String,
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val result = repository.submitDataPrivacyRequest(requestType, targetChildId, notes)
+            result.onSuccess { req ->
+                onSuccess()
+                showSnackbar(
+                    if (req.status == "SELESAI") "Permintaan UU PDP langsung diproses (${req.requestType})."
+                    else "Permintaan hak subjek data UU PDP terkirim ke PPDP / Admin."
+                )
+            }.onFailure { err ->
+                showSnackbar(err.message ?: "Gagal mengajukan hak subjek data.")
+            }
+        }
+    }
+
+    fun processDataPrivacyRequestByAdmin(
+        requestId: String,
+        newStatus: String,
+        responseNote: String?
+    ) {
+        viewModelScope.launch {
+            val result = repository.processDataPrivacyRequestByAdmin(requestId, newStatus, responseNote)
+            result.onSuccess { updated ->
+                showSnackbar("Permintaan UU PDP ${updated.requestType} diperbarui menjadi $newStatus.")
+            }.onFailure { err ->
+                showSnackbar(err.message ?: "Gagal memproses permintaan UU PDP.")
+            }
+        }
+    }
+
+    fun generateParentDataExportSummary() {
+        viewModelScope.launch {
+            val summary = repository.buildParentDataExportSummary()
+            sessionControl.update { it.copy(exportedPdpSummary = summary) }
+        }
+    }
+
+    fun dismissParentDataExportSummary() {
+        sessionControl.update { it.copy(exportedPdpSummary = null) }
+    }
+
+    fun showInfoMessage(message: String) {
+        showSnackbar(message)
     }
 
     fun toggleGradeStatus(gradeId: String, isActive: Boolean) {

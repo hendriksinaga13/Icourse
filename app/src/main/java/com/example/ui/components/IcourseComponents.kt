@@ -213,7 +213,10 @@ fun RoleSwitcherDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text(
                     text = "Uji seluruh pengalaman 4 peran icourse dengan data contoh. Keluar dari Mode Siswa memerlukan PIN Orang Tua.",
                     style = MaterialTheme.typography.bodySmall,
@@ -328,68 +331,13 @@ fun ParentPinDialog(
 
 @Composable
 fun PdpLegalDocumentDialog(
+    initialTab: com.example.data.legal.LegalDocumentTab = com.example.data.legal.LegalDocumentTab.SUMMARY,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = "Syarat Layanan & Kebijakan Privasi (UU PDP)",
-                style = MaterialTheme.typography.titleLarge
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                LegalSection(
-                    title = "1. Minimasi Data Anak (UU No. 27 Tahun 2022)",
-                    body = "icourse hanya mengumpulkan data anak yang benar-benar diperlukan untuk pembelajaran: nama panggilan, jenjang/kelas, avatar ilustrasi, batas waktu harian, dan progres belajar. Kami tidak meminta NIK, alamat rumah, foto anak, atau nomor telepon anak."
-                )
-                LegalSection(
-                    title = "2. Tanpa Iklan & Tanpa Pesan Pribadi",
-                    body = "Seluruh area belajar anak bebas iklan pihak ketiga dan tidak menyediakan fitur pesan pribadi (DM) dengan guru atau pengguna lain. Catatan perkembangan dari guru hanya dikirim ke akun Orang Tua."
-                )
-                LegalSection(
-                    title = "3. Pemantauan & Rekaman Kelas Privat",
-                    body = "Kelas privat dapat dipantau atau direkam hanya dengan persetujuan eksplisit Orang Tua. Pengaturan ini dapat diaktifkan atau dinonaktifkan kapan saja untuk masing-masing profil anak."
-                )
-                LegalSection(
-                    title = "4. Verifikasi Guru & Keamanan",
-                    body = "Setiap pengajar di icourse wajib melewati verifikasi identitas resmi dan pemeriksaan latar belakang sebelum dapat membuka jadwal kelas."
-                )
-                LegalSection(
-                    title = "5. Pembayaran, Jadwal & Pengembalian Dana",
-                    body = "Langganan Belajar Mandiri mengikuti ketentuan Google Play Billing / App Store IAP. Kelas live online mendukung Midtrans/Xendit dengan penahanan slot 15 menit dan perubahan/pembatalan maksimal 24 jam sebelum kelas."
-                )
-            }
-        },
-        confirmButton = {
-            Button(onClick = onDismiss, modifier = Modifier.testTag("close_legal_dialog_button")) {
-                Text("Saya Mengerti")
-            }
-        }
+    com.example.ui.screens.LegalDocumentsFullDialog(
+        initialTab = initialTab,
+        onDismiss = onDismiss
     )
-}
-
-@Composable
-private fun LegalSection(title: String, body: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
-        )
-        Text(
-            text = body,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-    }
 }
 
 @Composable

@@ -27,6 +27,9 @@ interface UserAndConsentDao {
     @Query("SELECT * FROM parent_consents WHERE parentId = :parentId LIMIT 1")
     fun observeParentConsent(parentId: String): Flow<ParentConsentEntity?>
 
+    @Query("SELECT * FROM parent_consents WHERE parentId = :parentId LIMIT 1")
+    suspend fun getParentConsent(parentId: String): ParentConsentEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertParentConsent(consent: ParentConsentEntity)
 
@@ -71,6 +74,9 @@ interface ChildProfileDao {
     @Query("SELECT * FROM child_profiles WHERE parentId = :parentId AND isActive = 1 ORDER BY nickname ASC")
     fun observeChildrenForParent(parentId: String): Flow<List<ChildProfileEntity>>
 
+    @Query("SELECT * FROM child_profiles WHERE parentId = :parentId AND isActive = 1 ORDER BY nickname ASC")
+    suspend fun getActiveChildrenForParent(parentId: String): List<ChildProfileEntity>
+
     @Query("SELECT * FROM child_profiles WHERE isActive = 1")
     fun observeAllActiveChildren(): Flow<List<ChildProfileEntity>>
 
@@ -85,6 +91,12 @@ interface ChildProfileDao {
 
     @Query("UPDATE child_profiles SET isActive = 0 WHERE id = :childId")
     suspend fun softDeleteChild(childId: String)
+
+    @Query("UPDATE child_profiles SET allowPrivateRecording = :allowed WHERE id = :childId")
+    suspend fun updateChildRecordingConsent(childId: String, allowed: Boolean)
+
+    @Query("UPDATE child_profiles SET allowPrivateRecording = :allowed WHERE parentId = :parentId AND isActive = 1")
+    suspend fun updateAllChildrenRecordingConsent(parentId: String, allowed: Boolean)
 
     @Query(
         """
@@ -435,11 +447,23 @@ interface SupportDao {
     @Query("SELECT * FROM faq_items ORDER BY orderIndex ASC")
     fun observeFaqItems(): Flow<List<FaqItemEntity>>
 
+    @Query("SELECT COUNT(*) FROM faq_items")
+    suspend fun countFaqItems(): Int
+
     @Query("SELECT * FROM safety_reports ORDER BY createdAt DESC")
     fun observeSafetyReports(): Flow<List<SafetyReportEntity>>
 
+    @Query("SELECT * FROM safety_reports WHERE id = :reportId LIMIT 1")
+    suspend fun getSafetyReportById(reportId: String): SafetyReportEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertFaqItems(items: List<FaqItemEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertFaqItem(item: FaqItemEntity)
+
+    @Query("DELETE FROM faq_items WHERE id = :faqId")
+    suspend fun deleteFaqItem(faqId: String)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSafetyReport(report: SafetyReportEntity)
@@ -447,6 +471,24 @@ interface SupportDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSafetyReports(reports: List<SafetyReportEntity>)
 
+    @Update
+    suspend fun updateSafetyReport(report: SafetyReportEntity)
+
     @Query("UPDATE safety_reports SET status = :status WHERE id = :reportId")
     suspend fun updateReportStatus(reportId: String, status: String)
+
+    @Query("SELECT * FROM data_privacy_requests ORDER BY createdAtMs DESC")
+    fun observeAllDataPrivacyRequests(): Flow<List<DataPrivacyRequestEntity>>
+
+    @Query("SELECT * FROM data_privacy_requests WHERE parentId = :parentId ORDER BY createdAtMs DESC")
+    fun observeParentDataPrivacyRequests(parentId: String): Flow<List<DataPrivacyRequestEntity>>
+
+    @Query("SELECT * FROM data_privacy_requests WHERE id = :requestId LIMIT 1")
+    suspend fun getDataPrivacyRequestById(requestId: String): DataPrivacyRequestEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertDataPrivacyRequest(request: DataPrivacyRequestEntity)
+
+    @Update
+    suspend fun updateDataPrivacyRequest(request: DataPrivacyRequestEntity)
 }

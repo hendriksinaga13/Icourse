@@ -58,7 +58,7 @@ import com.example.ui.theme.SkyBluePrimary
 @Composable
 fun OnboardingConsentScreen(
     onAcceptConsent: (defaultRecordingConsent: Boolean) -> Unit,
-    onOpenLegalDocument: () -> Unit,
+    onOpenLegalDocument: (com.example.data.legal.LegalDocumentTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var pdpChecked by remember { mutableStateOf(false) }
@@ -108,7 +108,7 @@ fun OnboardingConsentScreen(
                     contentColor = LeafGreenSuccess
                 ) {
                     Text(
-                        text = "Tahap 1: SD Kelas 4–6",
+                        text = "TK–SMA • Aktif Awal SD 4–6",
                         style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                     )
@@ -226,10 +226,28 @@ fun OnboardingConsentScreen(
                     }
 
                     TextButton(
-                        onClick = onOpenLegalDocument,
+                        onClick = { onOpenLegalDocument(com.example.data.legal.LegalDocumentTab.SUMMARY) },
                         modifier = Modifier.testTag("open_legal_doc_button")
                     ) {
                         Text("Baca Syarat Layanan & Kebijakan Privasi UU PDP")
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        TextButton(
+                            onClick = { onOpenLegalDocument(com.example.data.legal.LegalDocumentTab.TERMS) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Syarat (9 Pasal)")
+                        }
+                        TextButton(
+                            onClick = { onOpenLegalDocument(com.example.data.legal.LegalDocumentTab.PRIVACY) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Privasi UU PDP (10 Pasal)")
+                        }
                     }
                 }
             }

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Discount
 import androidx.compose.material.icons.rounded.EventRepeat
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -1133,6 +1134,7 @@ fun ParentTeacherDetailScreen(
     state: IcourseUiState,
     teacherId: String,
     onHoldSlot: (childId: String, sessionId: String) -> Unit,
+    onSubmitReport: (category: String, description: String, targetReference: String?, onSuccess: (String) -> Unit) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1141,6 +1143,7 @@ fun ParentTeacherDetailScreen(
     val teacher = state.teachers.firstOrNull { it.id == teacherId } ?: return
     val tzCode = state.parent?.timezone ?: "WIB"
     val selectedChild = state.selectedChild
+    var showReportTeacherDialog by remember { mutableStateOf(false) }
     val reviews = remember(state.teacherReviews, teacherId) {
         state.teacherReviews.filter { it.teacherId == teacherId }.sortedByDescending { it.createdAtMs }
     }
@@ -1184,6 +1187,17 @@ fun ParentTeacherDetailScreen(
                             text = "${teacher.ratingAvg} (${teacher.ratingCount} ulasan orang tua) • Mapel: ${teacher.specialtySubjects}",
                             style = MaterialTheme.typography.labelLarge
                         )
+                    }
+                    OutlinedButton(
+                        onClick = { showReportTeacherDialog = true },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("report_teacher_button")
+                    ) {
+                        Icon(Icons.Rounded.Flag, contentDescription = null, tint = CoralOrangeSecondary, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Laporkan Pengajar ke Tim Keamanan", color = CoralOrangeSecondary)
                     }
                 }
             }
@@ -1258,6 +1272,20 @@ fun ParentTeacherDetailScreen(
                 }
             }
         }
+    }
+
+    if (showReportTeacherDialog) {
+        SafetyReportDialog(
+            initialCategory = "GURU",
+            initialTargetReference = "Guru: ${teacher.displayName}",
+            reporterLabel = "Orang Tua",
+            onSubmit = { category, desc, ref ->
+                onSubmitReport(category, desc, ref) {
+                    showReportTeacherDialog = false
+                }
+            },
+            onDismiss = { showReportTeacherDialog = false }
+        )
     }
 }
 

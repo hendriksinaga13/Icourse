@@ -1,10 +1,7 @@
 package com.example.ui.screens
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,9 +28,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.GppGood
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -64,13 +59,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -142,7 +134,7 @@ fun ParentHomeTab(
                             .padding(12.dp)
                     ) {
                         Text(
-                            text = "Tahap 4 Aktif: MVP Lengkap 4 Peran",
+                            text = "Tahap 5 Aktif: Siap Rilis • 4 Peran & UU PDP",
                             style = MaterialTheme.typography.labelMedium,
                             color = SkyBluePrimary,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
@@ -782,7 +774,10 @@ fun ChildProfileEditorDialog(
                         .testTag("child_nickname_input")
                 )
 
-                Text("Pilih Kelas (Tahap 1 Aktif: SD 4–6)", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    text = "Pilih Kelas Aktif (${activeGrades.size} Kelas Tersedia)",
+                    style = MaterialTheme.typography.labelLarge
+                )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -877,259 +872,12 @@ fun ChildProfileEditorDialog(
 }
 
 @Composable
-fun ParentSafetyAndSupportTab(
-    state: IcourseUiState,
-    onOpenLegalDialog: () -> Unit,
-    onToggleDefaultRecording: (Boolean) -> Unit,
-    onSubmitReport: (category: String, description: String, onSuccess: () -> Unit) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val context = LocalContext.current
-    var expandedFaqId by remember { mutableStateOf<String?>(state.faqs.firstOrNull()?.id) }
-    var showReportDialog by remember { mutableStateOf(false) }
-
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item {
-            Card(
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(Icons.Rounded.GppGood, contentDescription = null, tint = LeafGreenSuccess)
-                        Text("Persetujuan UU PDP Aktif", style = MaterialTheme.typography.titleMedium)
-                    }
-                    Text(
-                        text = "Versi: ${state.consent?.privacyVersion ?: "UU-PDP-v1.0"} • Syarat Layanan: ${state.consent?.termsVersion ?: "v1.0-2026"}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "Default izin rekaman kelas privat",
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Switch(
-                            checked = state.consent?.defaultPrivateRecordingConsent ?: true,
-                            onCheckedChange = onToggleDefaultRecording
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = onOpenLegalDialog,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Lihat Syarat Layanan & Kebijakan Privasi")
-                    }
-                }
-            }
-        }
-
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Button(
-                    onClick = {
-                        val waIntent = Intent(
-                            Intent.ACTION_VIEW,
-                            Uri.parse("https://wa.me/6281122009900?text=Halo%20CS%20icourse%2C%20saya%20membutuhkan%20bantuan.")
-                        )
-                        runCatching { context.startActivity(waIntent) }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = LeafGreenSuccess),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(52.dp)
-                        .testTag("cs_whatsapp_button")
-                ) {
-                    Icon(Icons.Rounded.SupportAgent, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("CS WhatsApp")
-                }
-
-                Button(
-                    onClick = { showReportDialog = true },
-                    colors = ButtonDefaults.buttonColors(containerColor = CoralOrangeSecondary),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(52.dp)
-                        .testTag("open_report_dialog_button")
-                ) {
-                    Icon(Icons.Rounded.Flag, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Tombol Lapor")
-                }
-            }
-        }
-
-        item {
-            Text("Pertanyaan Umum (FAQ)", style = MaterialTheme.typography.titleLarge)
-        }
-
-        items(state.faqs, key = { it.id }) { faq ->
-            val expanded = expandedFaqId == faq.id
-            Card(
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .clickable { expandedFaqId = if (expanded) null else faq.id }
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = faq.category,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = SkyBluePrimary
-                            )
-                            Text(
-                                text = faq.question,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Icon(
-                            imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                            contentDescription = null
-                        )
-                    }
-                    if (expanded) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = faq.answer,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        }
-
-        if (state.safetyReports.isNotEmpty()) {
-            item {
-                Text("Riwayat Laporan Anda", style = MaterialTheme.typography.titleLarge)
-            }
-            items(state.safetyReports, key = { it.id }) { report ->
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(report.category, style = MaterialTheme.typography.labelLarge, color = SkyBluePrimary)
-                            Text(report.status, style = MaterialTheme.typography.labelMedium, color = LeafGreenSuccess)
-                        }
-                        Text(report.description, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-        }
-    }
-
-    if (showReportDialog) {
-        SafetyReportDialog(
-            onSubmit = { category, desc ->
-                onSubmitReport(category, desc) {
-                    showReportDialog = false
-                }
-            },
-            onDismiss = { showReportDialog = false }
-        )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SafetyReportDialog(
-    onSubmit: (category: String, description: String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val categories = listOf("KEAMANAN_ANAK", "GURU", "MATERI", "PEMBAYARAN", "TEKNIS")
-    var selectedCategory by remember { mutableStateOf(categories.first()) }
-    var description by remember { mutableStateOf("") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Laporkan Kendala atau Keamanan") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Pilih kategori laporan:", style = MaterialTheme.typography.labelLarge)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    categories.forEach { cat ->
-                        FilterChip(
-                            selected = selectedCategory == cat,
-                            onClick = { selectedCategory = cat },
-                            label = { Text(cat.replace("_", " ")) }
-                        )
-                    }
-                }
-                OutlinedTextField(
-                    value = description,
-                    onValueChange = { description = it },
-                    label = { Text("Detail laporan (min. 10 karakter)") },
-                    minLines = 3,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("safety_report_description_input")
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onSubmit(selectedCategory, description) },
-                modifier = Modifier.testTag("submit_safety_report_button")
-            ) {
-                Text("Kirim Laporan")
-            }
-        },
-        dismissButton = {
-            OutlinedButton(onClick = onDismiss) {
-                Text("Batal")
-            }
-        }
-    )
-}
-
-@Composable
 fun ParentAccountTab(
     state: IcourseUiState,
     onSaveAccount: (name: String, email: String, phone: String, timezone: TimezoneId) -> Unit,
     onUpdatePin: (currentPin: String, newPin: String, onSuccess: () -> Unit) -> Unit,
+    onOpenHelpCenter: () -> Unit,
+    onOpenLegalDocuments: () -> Unit,
     onOpenRoleSwitcher: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1269,6 +1017,49 @@ fun ParentAccountTab(
                             .testTag("save_parent_pin_button")
                     ) {
                         Text("Perbarui PIN Orang Tua")
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("Pusat Bantuan & Dokumen Legal UU PDP", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = "Akses CS WhatsApp, 12 FAQ, Tombol Lapor bertiket, serta Syarat Layanan & Kebijakan Privasi UU PDP lengkap.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onOpenHelpCenter,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.SupportAgent, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Pusat Bantuan")
+                        }
+                        OutlinedButton(
+                            onClick = onOpenLegalDocuments,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Gavel, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Syarat & PDP")
+                        }
                     }
                 }
             }

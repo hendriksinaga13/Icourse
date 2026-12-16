@@ -32,11 +32,14 @@ import androidx.compose.material.icons.rounded.Discount
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.EventBusy
 import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.HourglassBottom
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -62,14 +65,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.data.legal.LegalDocumentTab
+import com.example.data.legal.LegalDocumentsContent
 import com.example.data.local.ChapterEntity
 import com.example.data.local.ClassTypeEntity
 import com.example.data.local.GradeEntity
 import com.example.data.local.SubjectEntity
+import com.example.data.local.UserRole
 import com.example.ui.IcourseUiState
 import com.example.ui.components.MetricPill
 import com.example.ui.components.formatEpochInTimezone
@@ -97,7 +104,8 @@ private enum class TeacherSubTab {
 private enum class AdminSubTab {
     OPERATIONS,
     CURRICULUM,
-    VOUCHERS
+    VOUCHERS,
+    SUPPORT
 }
 
 private fun dayOfWeekLabel(day: Int): String = when (day) {
@@ -148,16 +156,21 @@ fun TeacherPanelScreen(
         onSuccess: () -> Unit
     ) -> Unit,
     onRequestPayout: (teacherId: String, bankChannel: String, onSuccess: () -> Unit) -> Unit,
+    onSubmitReport: (category: String, description: String, targetReference: String?, onSuccess: (String) -> Unit) -> Unit,
+    onOpenLegalDialog: () -> Unit,
+    onShowInfo: (String) -> Unit,
     onBackToParent: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     BackHandler { onBackToParent() }
 
+    val context = LocalContext.current
     val teacher = state.selectedTeacher
     var activeTab by remember { mutableStateOf(TeacherSubTab.SCHEDULE) }
     var showAddSlotDialog by remember { mutableStateOf(false) }
     var showCreateSessionDialog by remember { mutableStateOf(false) }
     var showPayoutDialog by remember { mutableStateOf(false) }
+    var showTeacherReportDialog by remember { mutableStateOf(false) }
     var noteDialogTarget by remember { mutableStateOf<Triple<String, String, String>?>(null) } // sessionId, childId, childName
 
     val tzCode = state.parent?.timezone ?: "WIB"
@@ -721,6 +734,70 @@ fun TeacherPanelScreen(
                     }
                 }
             }
+
+            item {
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text("Pusat Bantuan Guru & Dokumen Legal", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = "Laporkan kendala kelas/keamanan bertiket, hubungi tim Operasional via CS WhatsApp, atau tinjau Syarat Layanan & Kode Etik UU PDP.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = { showTeacherReportDialog = true },
+                                colors = ButtonDefaults.buttonColors(containerColor = CoralOrangeSecondary),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("teacher_report_button")
+                            ) {
+                                Icon(Icons.Rounded.Flag, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Lapor Kendala")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    openWhatsAppSupportOrNotify(
+                                        context = context,
+                                        topic = LegalDocumentsContent.supportTopics[1],
+                                        userName = teacher.displayName,
+                                        userRole = UserRole.TEACHER,
+                                        timezone = tzCode,
+                                        onShowInfo = onShowInfo
+                                    )
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Rounded.SupportAgent, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("CS WhatsApp")
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = onOpenLegalDialog,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Rounded.Gavel, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Baca Syarat Layanan & Privasi UU PDP")
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -780,6 +857,20 @@ fun TeacherPanelScreen(
             )
         }
     }
+
+    if (showTeacherReportDialog && teacher != null) {
+        SafetyReportDialog(
+            initialCategory = "TEKNIS",
+            initialTargetReference = "Pengajar: ${teacher.displayName}",
+            reporterLabel = "Guru",
+            onSubmit = { category, desc, ref ->
+                onSubmitReport(category, desc, ref) {
+                    showTeacherReportDialog = false
+                }
+            },
+            onDismiss = { showTeacherReportDialog = false }
+        )
+    }
 }
 
 @Composable
@@ -808,7 +899,10 @@ fun AdminPanelScreen(
     state: IcourseUiState,
     onVerifyTeacher: (teacherId: String, approve: Boolean) -> Unit,
     onProcessPayout: (payoutId: String, approve: Boolean) -> Unit,
-    onUpdateReportStatus: (reportId: String, status: String) -> Unit,
+    onUpdateReportStatus: (reportId: String, status: String, adminResponseNote: String?) -> Unit,
+    onProcessDataPrivacyRequest: (requestId: String, newStatus: String, responseNote: String?) -> Unit,
+    onSaveFaqItem: (existingId: String?, category: String, question: String, answer: String, onSuccess: () -> Unit) -> Unit,
+    onDeleteFaqItem: (faqId: String) -> Unit,
     onToggleEducationLevel: (levelId: String, active: Boolean) -> Unit,
     onToggleGradeStatus: (gradeId: String, active: Boolean) -> Unit,
     onCreateChapter: (
@@ -855,6 +949,9 @@ fun AdminPanelScreen(
     var showCreateChapterDialog by remember { mutableStateOf(false) }
     var showAddQuizDialog by remember { mutableStateOf(false) }
     var showCreateVoucherDialog by remember { mutableStateOf(false) }
+    var showCreateFaqDialog by remember { mutableStateOf(false) }
+    var reportResponseTarget by remember { mutableStateOf<com.example.data.local.SafetyReportEntity?>(null) }
+    var privacyResponseTarget by remember { mutableStateOf<com.example.data.local.DataPrivacyRequestEntity?>(null) }
 
     val teacherMap = remember(state.teachers) { state.teachers.associateBy { it.id } }
     val paidLiveRevenue = remember(state.allPaymentTransactions) {
@@ -867,6 +964,21 @@ fun AdminPanelScreen(
     val pendingPayouts = remember(state.teacherPayouts) {
         state.teacherPayouts.filter { it.status == "PENDING" }
     }
+    val activeReportsCount = remember(state.safetyReports) {
+        state.safetyReports.count { it.status != "SELESAI" }
+    }
+    val pendingPrivacyCount = remember(state.allDataPrivacyRequests) {
+        state.allDataPrivacyRequests.count { it.status != "SELESAI" }
+    }
+    val sortedReports = remember(state.safetyReports) {
+        state.safetyReports.sortedWith(
+            compareBy<com.example.data.local.SafetyReportEntity>(
+                { it.status == "SELESAI" },
+                { when (it.priority) { "DARURAT" -> 0; "TINGGI" -> 1; else -> 2 } },
+                { -it.createdAt }
+            )
+        )
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -876,7 +988,7 @@ fun AdminPanelScreen(
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 TeacherSubTabPill(
                     label = "Operasional",
@@ -887,7 +999,7 @@ fun AdminPanelScreen(
                         .testTag("admin_tab_operations")
                 )
                 TeacherSubTabPill(
-                    label = "Kurikulum TK–SMA",
+                    label = "Kurikulum",
                     selected = activeTab == AdminSubTab.CURRICULUM,
                     onClick = { activeTab = AdminSubTab.CURRICULUM },
                     modifier = Modifier
@@ -901,6 +1013,14 @@ fun AdminPanelScreen(
                     modifier = Modifier
                         .weight(1f)
                         .testTag("admin_tab_vouchers")
+                )
+                TeacherSubTabPill(
+                    label = "Bantuan",
+                    selected = activeTab == AdminSubTab.SUPPORT,
+                    onClick = { activeTab = AdminSubTab.SUPPORT },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("admin_tab_support")
                 )
             }
         }
@@ -948,6 +1068,30 @@ fun AdminPanelScreen(
                                 contentColor = OnCoralOrangeContainer,
                                 modifier = Modifier.weight(1f)
                             )
+                        }
+                        Card(
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Antrean Bantuan & UU PDP", style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        text = "$activeReportsCount laporan aktif • $pendingPrivacyCount permintaan hak data UU PDP",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                TextButton(onClick = { activeTab = AdminSubTab.SUPPORT }) {
+                                    Text("Kelola")
+                                }
+                            }
                         }
                     }
                 }
@@ -1094,7 +1238,8 @@ fun AdminPanelScreen(
                     Text("Moderasi Laporan Keamanan & Pengaduan", style = MaterialTheme.typography.titleLarge)
                 }
 
-                items(state.safetyReports, key = { it.id }) { report ->
+                items(sortedReports, key = { "op_${it.id}" }) { report ->
+                    val ticketLabel = report.ticketCode.ifBlank { report.id.uppercase() }
                     Card(
                         shape = RoundedCornerShape(18.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -1111,29 +1256,42 @@ fun AdminPanelScreen(
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.weight(1f)
                                 ) {
                                     Icon(Icons.Rounded.Flag, contentDescription = null, tint = DangerRed, modifier = Modifier.size(18.dp))
-                                    Text(report.category, style = MaterialTheme.typography.titleSmall)
+                                    Text("$ticketLabel • ${report.category} (${report.priority})", style = MaterialTheme.typography.titleSmall)
                                 }
                                 Text(report.status, style = MaterialTheme.typography.labelMedium, color = SkyBluePrimary)
                             }
+                            report.targetReference?.let { ref ->
+                                Text("Referensi: $ref", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                             Text(report.description, style = MaterialTheme.typography.bodySmall)
+                            report.adminResponseNote?.let { note ->
+                                Text("Tanggapan: $note", style = MaterialTheme.typography.labelSmall, color = LeafGreenSuccess)
+                            }
                             if (report.status != "SELESAI") {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     if (report.status == "BARU") {
                                         OutlinedButton(
-                                            onClick = { onUpdateReportStatus(report.id, "DITINJAU") },
+                                            onClick = { onUpdateReportStatus(report.id, "DITINJAU", null) },
                                             shape = RoundedCornerShape(12.dp)
                                         ) {
-                                            Text("Tandai Ditinjau")
+                                            Text("Ditinjau")
                                         }
                                     }
-                                    Button(
-                                        onClick = { onUpdateReportStatus(report.id, "SELESAI") },
+                                    OutlinedButton(
+                                        onClick = { reportResponseTarget = report },
                                         shape = RoundedCornerShape(12.dp)
                                     ) {
-                                        Text("Tandai Selesai")
+                                        Text("Balas")
+                                    }
+                                    Button(
+                                        onClick = { onUpdateReportStatus(report.id, "SELESAI", null) },
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) {
+                                        Text("Selesai")
                                     }
                                 }
                             }
@@ -1311,6 +1469,180 @@ fun AdminPanelScreen(
                     }
                 }
             }
+
+            AdminSubTab.SUPPORT -> {
+                item {
+                    Text("Moderasi Laporan Keamanan (${sortedReports.size})", style = MaterialTheme.typography.titleLarge)
+                }
+
+                items(sortedReports, key = { "sup_${it.id}" }) { report ->
+                    val ticketLabel = report.ticketCode.ifBlank { report.id.uppercase() }
+                    Card(
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "$ticketLabel • ${report.category} (${report.priority})",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = if (report.priority == "DARURAT") DangerRed else SkyBluePrimary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(report.status, style = MaterialTheme.typography.labelLarge)
+                            }
+                            Text(
+                                text = "Pelapor: ${report.reporterRole} • ${report.targetReference ?: "Tanpa referensi"}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(report.description, style = MaterialTheme.typography.bodySmall)
+                            report.adminResponseNote?.let { note ->
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = LeafGreenContainer.copy(alpha = 0.6f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "Catatan Balasan: $note",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = OnLeafGreenContainer,
+                                        modifier = Modifier.padding(8.dp)
+                                    )
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = { reportResponseTarget = report },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("admin_respond_report_${report.id}")
+                                ) {
+                                    Text("Tanggapi & Ubah Status")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Text("Permintaan Hak Subjek Data UU PDP (${state.allDataPrivacyRequests.size})", style = MaterialTheme.typography.titleLarge)
+                }
+
+                if (state.allDataPrivacyRequests.isEmpty()) {
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                        ) {
+                            Text(
+                                text = "Belum ada permintaan hak subjek data UU PDP dari Orang Tua.",
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(14.dp)
+                            )
+                        }
+                    }
+                } else {
+                    items(state.allDataPrivacyRequests, key = { it.id }) { req ->
+                        Card(
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Shield, contentDescription = null, tint = LeafGreenSuccess, modifier = Modifier.size(18.dp))
+                                        Text(req.requestType.replace("_", " "), style = MaterialTheme.typography.titleSmall)
+                                    }
+                                    Text(req.status, style = MaterialTheme.typography.labelMedium, color = SkyBluePrimary)
+                                }
+                                Text(req.notes, style = MaterialTheme.typography.bodySmall)
+                                req.targetChildId?.let { cid ->
+                                    Text("ID Anak: $cid", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                req.responseNote?.let { note ->
+                                    Text("Tanggapan: $note", style = MaterialTheme.typography.labelSmall, color = LeafGreenSuccess)
+                                }
+                                if (req.status != "SELESAI") {
+                                    OutlinedButton(
+                                        onClick = { privacyResponseTarget = req },
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("admin_process_pdp_${req.id}")
+                                    ) {
+                                        Text("Proses Permintaan UU PDP")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("CMS FAQ Pusat Bantuan (${state.faqs.size})", style = MaterialTheme.typography.titleLarge)
+                        TextButton(
+                            onClick = { showCreateFaqDialog = true },
+                            modifier = Modifier.testTag("admin_add_faq_button")
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Tambah FAQ")
+                        }
+                    }
+                }
+
+                items(state.faqs, key = { "admin_faq_${it.id}" }) { faq ->
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(faq.category, style = MaterialTheme.typography.labelSmall, color = SkyBluePrimary)
+                                Text(faq.question, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            }
+                            IconButton(
+                                onClick = { onDeleteFaqItem(faq.id) },
+                                modifier = Modifier.testTag("admin_delete_faq_${faq.id}")
+                            ) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Hapus FAQ", tint = DangerRed)
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -1358,6 +1690,39 @@ fun AdminPanelScreen(
                 }
             },
             onDismiss = { showCreateVoucherDialog = false }
+        )
+    }
+
+    if (showCreateFaqDialog) {
+        AdminCreateFaqDialog(
+            onSave = { cat, q, a ->
+                onSaveFaqItem(null, cat, q, a) {
+                    showCreateFaqDialog = false
+                }
+            },
+            onDismiss = { showCreateFaqDialog = false }
+        )
+    }
+
+    reportResponseTarget?.let { target ->
+        AdminRespondReportDialog(
+            report = target,
+            onSubmit = { newStatus, note ->
+                onUpdateReportStatus(target.id, newStatus, note)
+                reportResponseTarget = null
+            },
+            onDismiss = { reportResponseTarget = null }
+        )
+    }
+
+    privacyResponseTarget?.let { target ->
+        AdminRespondPrivacyDialog(
+            request = target,
+            onSubmit = { newStatus, note ->
+                onProcessDataPrivacyRequest(target.id, newStatus, note)
+                privacyResponseTarget = null
+            },
+            onDismiss = { privacyResponseTarget = null }
         )
     }
 }
@@ -1791,3 +2156,190 @@ private fun AdminCreateVoucherDialog(
         }
     )
 }
+
+@Composable
+private fun AdminRespondReportDialog(
+    report: com.example.data.local.SafetyReportEntity,
+    onSubmit: (status: String, note: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var selectedStatus by remember(report.id) {
+        mutableStateOf(if (report.status == "BARU") "DITINJAU" else report.status)
+    }
+    var responseNote by remember(report.id) { mutableStateOf(report.adminResponseNote.orEmpty()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Tanggapi Laporan ${report.ticketCode.ifBlank { report.id }}") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Kategori: ${report.category} (${report.priority})",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (report.priority == "DARURAT") DangerRed else SkyBluePrimary
+                )
+                Text(report.description, style = MaterialTheme.typography.bodySmall)
+                Text("Pilih Status Baru:", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("DITINJAU", "SELESAI").forEach { statusOpt ->
+                        FilterChip(
+                            selected = selectedStatus == statusOpt,
+                            onClick = { selectedStatus = statusOpt },
+                            label = { Text(statusOpt) }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = responseNote,
+                    onValueChange = { responseNote = it },
+                    label = { Text("Catatan Tanggapan Resmi Admin") },
+                    minLines = 3,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_report_response_input")
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSubmit(selectedStatus, responseNote) },
+                modifier = Modifier.testTag("admin_report_response_submit")
+            ) {
+                Text("Simpan Tanggapan")
+            }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss) { Text("Batal") }
+        }
+    )
+}
+
+@Composable
+private fun AdminRespondPrivacyDialog(
+    request: com.example.data.local.DataPrivacyRequestEntity,
+    onSubmit: (status: String, note: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var selectedStatus by remember(request.id) { mutableStateOf("SELESAI") }
+    var responseNote by remember(request.id) { mutableStateOf(request.responseNote.orEmpty()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Proses Hak Data UU PDP") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(request.requestType.replace("_", " "), style = MaterialTheme.typography.labelLarge, color = SkyBluePrimary)
+                Text(request.notes, style = MaterialTheme.typography.bodySmall)
+                if (request.requestType == "HAPUS_DATA_ANAK" && request.targetChildId != null) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = DangerRedContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Peringatan: Menandai SELESAI akan menonaktifkan profil anak (${request.targetChildId}) dari daftar aktif.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DangerRed,
+                            modifier = Modifier.padding(8.dp)
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("DIPROSES", "SELESAI").forEach { statusOpt ->
+                        FilterChip(
+                            selected = selectedStatus == statusOpt,
+                            onClick = { selectedStatus = statusOpt },
+                            label = { Text(statusOpt) }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = responseNote,
+                    onValueChange = { responseNote = it },
+                    label = { Text("Catatan PPDP / Admin") },
+                    minLines = 2,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_pdp_response_input")
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSubmit(selectedStatus, responseNote) }) {
+                Text("Simpan Status UU PDP")
+            }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss) { Text("Batal") }
+        }
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AdminCreateFaqDialog(
+    onSave: (category: String, question: String, answer: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val categories = listOf(
+        "Privasi & UU PDP",
+        "Keamanan Anak",
+        "Belajar Mandiri",
+        "Kelas Live & Jadwal",
+        "Pembayaran & Langganan",
+        "Batas Waktu Belajar"
+    )
+    var category by remember { mutableStateOf(categories.first()) }
+    var question by remember { mutableStateOf("") }
+    var answer by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Tambah FAQ Pusat Bantuan") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Kategori:", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    categories.forEach { cat ->
+                        FilterChip(
+                            selected = category == cat,
+                            onClick = { category = cat },
+                            label = { Text(cat) }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = question,
+                    onValueChange = { question = it },
+                    label = { Text("Pertanyaan (min. 6 karakter)") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = answer,
+                    onValueChange = { answer = it },
+                    label = { Text("Jawaban Lengkap (min. 10 karakter)") },
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSave(category, question, answer) }) {
+                Text("Simpan FAQ")
+            }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss) { Text("Batal") }
+        }
+    )
+}
+

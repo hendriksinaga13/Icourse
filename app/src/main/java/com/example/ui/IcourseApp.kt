@@ -44,6 +44,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.data.legal.LegalDocumentTab
 import com.example.data.local.UserRole
 import com.example.ui.components.BadgeUnlockedDialog
 import com.example.ui.components.ParentPinDialog
@@ -52,14 +53,15 @@ import com.example.ui.components.RoleSwitcherButton
 import com.example.ui.components.RoleSwitcherDialog
 import com.example.ui.screens.AdminPanelScreen
 import com.example.ui.screens.ChildProfileEditorDialog
+import com.example.ui.screens.LegalDocumentsScreen
 import com.example.ui.screens.OnboardingConsentScreen
 import com.example.ui.screens.ParentAccountTab
 import com.example.ui.screens.ParentChildProgressScreen
 import com.example.ui.screens.ParentChildrenTab
+import com.example.ui.screens.ParentHelpAndSafetyTab
 import com.example.ui.screens.ParentHomeTab
 import com.example.ui.screens.ParentLiveCheckoutScreen
 import com.example.ui.screens.ParentLiveClassesTab
-import com.example.ui.screens.ParentSafetyAndSupportTab
 import com.example.ui.screens.ParentSubscriptionScreen
 import com.example.ui.screens.ParentTeacherDetailScreen
 import com.example.ui.screens.StudentChapterLearningScreen
@@ -108,7 +110,10 @@ fun IcourseApp(
             )
         }
         if (state.showLegalDialog) {
-            PdpLegalDocumentDialog(onDismiss = viewModel::dismissLegalDialog)
+            PdpLegalDocumentDialog(
+                initialTab = state.legalDialogInitialTab,
+                onDismiss = viewModel::dismissLegalDialog
+            )
         }
         return
     }
@@ -122,6 +127,7 @@ fun IcourseApp(
             is ParentSubScreen.SubscriptionCenter -> "Langganan Belajar Mandiri"
             is ParentSubScreen.LiveCheckout -> "Checkout Kelas Live"
             is ParentSubScreen.TeacherDetail -> "Profil & Ulasan Guru"
+            is ParentSubScreen.LegalDocuments -> "Syarat Layanan & Privasi UU PDP"
             ParentSubScreen.None -> when (state.parentTab) {
                 ParentTab.HOME -> "icourse"
                 ParentTab.CLASSES -> "Kelas Live Online"
@@ -252,6 +258,13 @@ fun IcourseApp(
                                     state = state,
                                     teacherId = sub.teacherId,
                                     onHoldSlot = viewModel::holdSlotAndOpenCheckout,
+                                    onSubmitReport = { category, description, ref, onSuccess ->
+                                        viewModel.submitSafetyReport(category, description, ref, onSuccess)
+                                    },
+                                    onBack = viewModel::closeParentSubScreen
+                                )
+                                is ParentSubScreen.LegalDocuments -> LegalDocumentsScreen(
+                                    initialTab = sub.initialTab,
                                     onBack = viewModel::closeParentSubScreen
                                 )
                                 ParentSubScreen.None -> when (state.parentTab) {
@@ -291,16 +304,23 @@ fun IcourseApp(
                                         onOpenChildProgress = viewModel::openChildProgress,
                                         onOpenSubscription = { cid -> viewModel.openSubscriptionCenter(cid) }
                                     )
-                                    ParentTab.SAFETY -> ParentSafetyAndSupportTab(
+                                    ParentTab.SAFETY -> ParentHelpAndSafetyTab(
                                         state = state,
-                                        onOpenLegalDialog = viewModel::openLegalDialog,
+                                        onOpenLegalDocuments = viewModel::openLegalDocumentsScreen,
+                                        onAcknowledgeLatestLegal = viewModel::acknowledgeLatestLegalVersion,
                                         onToggleDefaultRecording = viewModel::updateDefaultRecordingConsent,
-                                        onSubmitReport = viewModel::submitSafetyReport
+                                        onSubmitReport = viewModel::submitSafetyReport,
+                                        onRequestDataExport = viewModel::generateParentDataExportSummary,
+                                        onDismissDataExport = viewModel::dismissParentDataExportSummary,
+                                        onSubmitDataPrivacyRequest = viewModel::submitDataPrivacyRequest,
+                                        onShowInfo = viewModel::showInfoMessage
                                     )
                                     ParentTab.ACCOUNT -> ParentAccountTab(
                                         state = state,
                                         onSaveAccount = viewModel::updateParentAccount,
                                         onUpdatePin = viewModel::updateParentPin,
+                                        onOpenHelpCenter = { viewModel.selectParentTab(ParentTab.SAFETY) },
+                                        onOpenLegalDocuments = { viewModel.openLegalDocumentsScreen(LegalDocumentTab.SUMMARY) },
                                         onOpenRoleSwitcher = viewModel::openRoleSwitcher
                                     )
                                 }
@@ -346,6 +366,9 @@ fun IcourseApp(
                                 onCompleteSession = viewModel::completeClassSessionByTeacher,
                                 onSaveStudentNote = viewModel::saveTeacherStudentNote,
                                 onRequestPayout = viewModel::requestTeacherPayout,
+                                onSubmitReport = viewModel::submitSafetyReport,
+                                onOpenLegalDialog = { viewModel.openLegalDialog(LegalDocumentTab.TERMS) },
+                                onShowInfo = viewModel::showInfoMessage,
                                 onBackToParent = { viewModel.requestRoleSwitch(UserRole.PARENT) }
                             )
                             UserRole.ADMIN -> AdminPanelScreen(
@@ -353,6 +376,9 @@ fun IcourseApp(
                                 onVerifyTeacher = viewModel::verifyTeacher,
                                 onProcessPayout = viewModel::processTeacherPayoutByAdmin,
                                 onUpdateReportStatus = viewModel::updateSafetyReportStatus,
+                                onProcessDataPrivacyRequest = viewModel::processDataPrivacyRequestByAdmin,
+                                onSaveFaqItem = viewModel::saveFaqItemByAdmin,
+                                onDeleteFaqItem = viewModel::deleteFaqItemByAdmin,
                                 onToggleEducationLevel = viewModel::toggleEducationLevel,
                                 onToggleGradeStatus = viewModel::toggleGradeStatus,
                                 onCreateChapter = viewModel::createCurriculumChapterByAdmin,
@@ -411,7 +437,10 @@ fun IcourseApp(
     }
 
     if (state.showLegalDialog) {
-        PdpLegalDocumentDialog(onDismiss = viewModel::dismissLegalDialog)
+        PdpLegalDocumentDialog(
+            initialTab = state.legalDialogInitialTab,
+            onDismiss = viewModel::dismissLegalDialog
+        )
     }
 }
 

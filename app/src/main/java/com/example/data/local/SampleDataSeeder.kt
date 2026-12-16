@@ -872,7 +872,12 @@ object SampleDataSeeder {
                     category = "MATERI",
                     description = "Saran penambahan latihan soal cerita pecahan untuk SD Kelas 5.",
                     status = "DITINJAU",
-                    createdAt = now - 2 * oneDayMs
+                    createdAt = now - 2 * oneDayMs,
+                    ticketCode = "ICR-2026-0001",
+                    priority = "NORMAL",
+                    targetReference = "Kurikulum SD Kelas 5 • Matematika",
+                    adminResponseNote = "Terima kasih atas masukannya. Tim kurikulum sedang menyiapkan tambahan paket soal cerita pecahan SD 5.",
+                    updatedAtMs = now - oneDayMs
                 )
             )
         )
@@ -1199,6 +1204,78 @@ object SampleDataSeeder {
                         nextStepNote = "Lanjutkan mengerjakan Kuis Berpembahasan IPA Bab 1.",
                         createdAtMs = now - 2 * oneDayMs
                     )
+                )
+            )
+        }
+    }
+
+    suspend fun seedStage5IfNeeded(db: IcourseDatabase) {
+        if (db.supportDao().countFaqItems() < 12) {
+            db.supportDao().insertFaqItems(
+                listOf(
+                    FaqItemEntity(
+                        id = "faq_6",
+                        category = "Privasi & UU PDP",
+                        question = "Bagaimana cara mengajukan hak ekspor, perbaikan, atau penghapusan data anak?",
+                        answer = "Orang Tua dapat membuka tab Keamanan & Bantuan → Portal Hak Subjek Data UU PDP untuk melihat/menyalin ekspor data keluarga atau mengajukan perbaikan data, pencabutan izin rekaman privat, maupun penghapusan profil anak. Kontak DPO resmi tersedia di privasi@icourse.id.",
+                        orderIndex = 6
+                    ),
+                    FaqItemEntity(
+                        id = "faq_7",
+                        category = "Keamanan Anak",
+                        question = "Bagaimana icourse memverifikasi guru sebelum dapat mengajar anak?",
+                        answer = "Seluruh guru wajib lolos verifikasi KTP resmi dan pemeriksaan latar belakang oleh tim Admin. Guru yang masih berstatus PENDING atau REJECTED diblokir secara sistem untuk membuka sesi kelas live maupun tampil di pencarian Orang Tua.",
+                        orderIndex = 7
+                    ),
+                    FaqItemEntity(
+                        id = "faq_8",
+                        category = "Belajar Mandiri",
+                        question = "Apa perbedaan materi Coba Gratis dan Langganan Belajar Mandiri?",
+                        answer = "Bab 1 di setiap mata pelajaran (Video, Rangkuman, Kuis Berpembahasan) terbuka gratis sebagai pratinjau. Langganan Bulanan atau Semester membuka seluruh bab di jenjang kelas anak serta memberi bintang & lencana pencapaian tanpa batas waktu kuota materi.",
+                        orderIndex = 8
+                    ),
+                    FaqItemEntity(
+                        id = "faq_9",
+                        category = "Kelas Live & Jadwal",
+                        question = "Apa fungsi Tahan Slot 15 Menit dan apakah jadwal otomatis menyesuaikan zona waktu?",
+                        answer = "Saat Anda memilih jadwal kelas live, kursi langsung diamankan (HELD) selama 15 menit agar tidak diambil pengguna lain saat pembayaran Midtrans/Xendit berlangsung. Semua jam kelas otomatis dikonversi ke WIB, WITA, atau WIT sesuai pengaturan Akun Orang Tua.",
+                        orderIndex = 9
+                    ),
+                    FaqItemEntity(
+                        id = "faq_10",
+                        category = "Kelas Live & Jadwal",
+                        question = "Bagaimana jika guru berhalangan mendadak sebelum kelas live dimulai?",
+                        answer = "Apabila guru menandai sesi berstatus Berhalangan (TEACHER_UNAVAILABLE), batasan 24 jam otomatis dilewati. Orang Tua dapat langsung memilih Reschedule Gratis ke jadwal pengganti atau mengajukan Pembatalan dengan Refund Penuh 100%.",
+                        orderIndex = 10
+                    ),
+                    FaqItemEntity(
+                        id = "faq_11",
+                        category = "Pembayaran & Langganan",
+                        question = "Bagaimana cara memakai kode voucher promo untuk langganan maupun kelas live?",
+                        answer = "Masukkan kode voucher aktif seperti BELAJAR20 atau HEMAT25K di kolom Kode Voucher pada layar Langganan atau Checkout Kelas Live, lalu tekan Terapkan untuk melihat potongan harga otomatis sebelum konfirmasi bayar.",
+                        orderIndex = 11
+                    ),
+                    FaqItemEntity(
+                        id = "faq_12",
+                        category = "Keamanan Anak",
+                        question = "Bagaimana cara melapor kendala mendadak atau perilaku tidak aman?",
+                        answer = "Ketuk Tombol Lapor di tab Keamanan & Bantuan, profil Pengajar, atau Panel Guru. Laporan kategori Keamanan Anak otomatis memperoleh prioritas DARURAT (< 15 menit) dengan nomor tiket resmi yang juga dapat diteruskan ke CS WhatsApp.",
+                        orderIndex = 12
+                    )
+                )
+            )
+        }
+
+        val existingDemoReport = db.supportDao().getSafetyReportById("rep_demo_1")
+        if (existingDemoReport != null && existingDemoReport.ticketCode.isBlank()) {
+            db.supportDao().updateSafetyReport(
+                existingDemoReport.copy(
+                    ticketCode = "ICR-2026-0001",
+                    priority = "NORMAL",
+                    targetReference = existingDemoReport.targetReference ?: "Kurikulum SD Kelas 5 • Matematika",
+                    adminResponseNote = existingDemoReport.adminResponseNote
+                        ?: "Terima kasih atas masukannya. Tim kurikulum sedang menyiapkan tambahan paket soal cerita pecahan SD 5.",
+                    updatedAtMs = if (existingDemoReport.updatedAtMs == 0L) existingDemoReport.createdAt else existingDemoReport.updatedAtMs
                 )
             )
         }

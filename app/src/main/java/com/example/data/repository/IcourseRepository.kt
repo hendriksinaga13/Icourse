@@ -1,5 +1,7 @@
 package com.example.data.repository
 
+import com.example.data.legal.LegalDocumentsContent
+import com.example.data.legal.SupportContactHelper
 import com.example.data.local.BadgeDefinitionEntity
 import com.example.data.local.BookingEntity
 import com.example.data.local.ChapterEntity
@@ -8,6 +10,7 @@ import com.example.data.local.ChildBadgeEntity
 import com.example.data.local.ChildProfileEntity
 import com.example.data.local.ClassSessionEntity
 import com.example.data.local.ClassTypeEntity
+import com.example.data.local.DataPrivacyRequestEntity
 import com.example.data.local.EducationLevelEntity
 import com.example.data.local.FaqItemEntity
 import com.example.data.local.GradeEntity
@@ -32,6 +35,7 @@ import com.example.data.local.UserEntity
 import com.example.data.local.UserRole
 import com.example.data.local.VoucherEntity
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
@@ -83,6 +87,7 @@ class IcourseRepository(private val database: IcourseDatabase) {
         SampleDataSeeder.seedStage2IfNeeded(database)
         SampleDataSeeder.seedStage3IfNeeded(database)
         SampleDataSeeder.seedStage4IfNeeded(database)
+        SampleDataSeeder.seedStage5IfNeeded(database)
     }
 
     fun observeDemoParent(): Flow<UserEntity?> =
@@ -190,31 +195,52 @@ class IcourseRepository(private val database: IcourseDatabase) {
     fun observeSafetyReports(): Flow<List<SafetyReportEntity>> =
         supportDao.observeSafetyReports()
 
+    fun observeParentDataPrivacyRequests(): Flow<List<DataPrivacyRequestEntity>> =
+        supportDao.observeParentDataPrivacyRequests(SampleDataSeeder.DEMO_PARENT_ID)
+
+    fun observeAllDataPrivacyRequests(): Flow<List<DataPrivacyRequestEntity>> =
+        supportDao.observeAllDataPrivacyRequests()
+
     suspend fun acceptParentConsent(defaultRecordingConsent: Boolean) {
         userAndConsentDao.upsertParentConsent(
             ParentConsentEntity(
                 parentId = SampleDataSeeder.DEMO_PARENT_ID,
                 pdpAccepted = true,
                 pdpAcceptedAt = System.currentTimeMillis(),
-                termsVersion = "v1.0-2026",
-                privacyVersion = "UU-PDP-v1.0",
+                termsVersion = LegalDocumentsContent.TERMS_VERSION,
+                privacyVersion = LegalDocumentsContent.PRIVACY_VERSION,
                 defaultPrivateRecordingConsent = defaultRecordingConsent
             )
         )
     }
 
     suspend fun updateDefaultRecordingConsent(allowed: Boolean) {
-        val current = userAndConsentDao.getUserById(SampleDataSeeder.DEMO_PARENT_ID) ?: return
+        val currentUser = userAndConsentDao.getUserById(SampleDataSeeder.DEMO_PARENT_ID) ?: return
+        val existingConsent = userAndConsentDao.getParentConsent(currentUser.id)
         userAndConsentDao.upsertParentConsent(
             ParentConsentEntity(
-                parentId = current.id,
-                pdpAccepted = true,
-                pdpAcceptedAt = System.currentTimeMillis(),
-                termsVersion = "v1.0-2026",
-                privacyVersion = "UU-PDP-v1.0",
+                parentId = currentUser.id,
+                pdpAccepted = existingConsent?.pdpAccepted ?: true,
+                pdpAcceptedAt = existingConsent?.pdpAcceptedAt ?: System.currentTimeMillis(),
+                termsVersion = existingConsent?.termsVersion ?: LegalDocumentsContent.TERMS_VERSION,
+                privacyVersion = existingConsent?.privacyVersion ?: LegalDocumentsContent.PRIVACY_VERSION,
                 defaultPrivateRecordingConsent = allowed
             )
         )
+    }
+
+    suspend fun acknowledgeLatestLegalVersion(): Result<ParentConsentEntity> {
+        val existingConsent = userAndConsentDao.getParentConsent(SampleDataSeeder.DEMO_PARENT_ID)
+        val updated = ParentConsentEntity(
+            parentId = SampleDataSeeder.DEMO_PARENT_ID,
+            pdpAccepted = true,
+            pdpAcceptedAt = System.currentTimeMillis(),
+            termsVersion = LegalDocumentsContent.TERMS_VERSION,
+            privacyVersion = LegalDocumentsContent.PRIVACY_VERSION,
+            defaultPrivateRecordingConsent = existingConsent?.defaultPrivateRecordingConsent ?: true
+        )
+        userAndConsentDao.upsertParentConsent(updated)
+        return Result.success(updated)
     }
 
     suspend fun updateParentAccount(
@@ -1404,24 +1430,38 @@ class IcourseRepository(private val database: IcourseDatabase) {
     suspend fun submitSafetyReport(
         reporterRole: UserRole,
         category: String,
-        description: String
-    ): Result<Unit> {
+        description: String,
+        targetReference: String? = null,
+        reporterUserId: String? = null
+    ): Result<SafetyReportEntity> {
         val trimmed = description.trim()
         if (trimmed.length < 10) {
             return Result.failure(IllegalArgumentException("Mohon jelaskan laporan minimal 10 karakter."))
         }
-        supportDao.insertSafetyReport(
-            SafetyReportEntity(
-                id = "rep_${UUID.randomUUID().toString().take(8)}",
-                reporterUserId = SampleDataSeeder.DEMO_PARENT_ID,
-                reporterRole = reporterRole.name,
-                category = category,
-                description = trimmed,
-                status = "BARU",
-                createdAt = System.currentTimeMillis()
-            )
+        val cleanRef = targetReference?.trim()?.ifEmpty { null }
+        val resolvedReporterId = reporterUserId?.trim()?.takeIf { it.isNotEmpty() }
+            ?: when (reporterRole) {
+                UserRole.ADMIN -> SampleDataSeeder.DEMO_ADMIN_ID
+                else -> SampleDataSeeder.DEMO_PARENT_ID
+            }
+        val now = System.currentTimeMillis()
+        val shortToken = UUID.randomUUID().toString().take(8)
+        val report = SafetyReportEntity(
+            id = "rep_$shortToken",
+            reporterUserId = resolvedReporterId,
+            reporterRole = reporterRole.name,
+            category = category,
+            description = trimmed,
+            status = "BARU",
+            createdAt = now,
+            ticketCode = SupportContactHelper.generateTicketCode(shortToken),
+            priority = SupportContactHelper.priorityForCategory(category),
+            targetReference = cleanRef,
+            adminResponseNote = null,
+            updatedAtMs = now
         )
-        return Result.success(Unit)
+        supportDao.insertSafetyReport(report)
+        return Result.success(report)
     }
 
     suspend fun verifyTeacherByAdmin(teacherId: String, approve: Boolean) {
@@ -1433,8 +1473,176 @@ class IcourseRepository(private val database: IcourseDatabase) {
         )
     }
 
-    suspend fun updateSafetyReportStatus(reportId: String, newStatus: String) {
-        supportDao.updateReportStatus(reportId, newStatus)
+    suspend fun updateSafetyReportStatus(
+        reportId: String,
+        newStatus: String,
+        adminResponseNote: String? = null
+    ): Result<SafetyReportEntity> {
+        val existing = supportDao.getSafetyReportById(reportId)
+            ?: return Result.failure(IllegalArgumentException("Laporan keamanan tidak ditemukan."))
+        if (newStatus !in listOf("BARU", "DITINJAU", "SELESAI")) {
+            return Result.failure(IllegalArgumentException("Status laporan tidak valid."))
+        }
+        val updated = existing.copy(
+            status = newStatus,
+            adminResponseNote = adminResponseNote?.trim()?.ifEmpty { null } ?: existing.adminResponseNote,
+            updatedAtMs = System.currentTimeMillis()
+        )
+        supportDao.updateSafetyReport(updated)
+        return Result.success(updated)
+    }
+
+    suspend fun saveFaqItem(
+        existingId: String?,
+        category: String,
+        question: String,
+        answer: String
+    ): Result<FaqItemEntity> {
+        val cleanCategory = category.trim()
+        val cleanQuestion = question.trim()
+        val cleanAnswer = answer.trim()
+        if (cleanCategory.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Kategori FAQ wajib diisi."))
+        }
+        if (cleanQuestion.length < 6) {
+            return Result.failure(IllegalArgumentException("Pertanyaan FAQ minimal 6 karakter."))
+        }
+        if (cleanAnswer.length < 10) {
+            return Result.failure(IllegalArgumentException("Jawaban FAQ minimal 10 karakter."))
+        }
+        val nextOrder = supportDao.countFaqItems() + 1
+        val item = FaqItemEntity(
+            id = existingId ?: "faq_${UUID.randomUUID().toString().take(8)}",
+            category = cleanCategory,
+            question = cleanQuestion,
+            answer = cleanAnswer,
+            orderIndex = nextOrder
+        )
+        supportDao.upsertFaqItem(item)
+        return Result.success(item)
+    }
+
+    suspend fun deleteFaqItem(faqId: String) {
+        supportDao.deleteFaqItem(faqId)
+    }
+
+    suspend fun submitDataPrivacyRequest(
+        requestType: String,
+        targetChildId: String?,
+        notes: String
+    ): Result<DataPrivacyRequestEntity> {
+        val allowedTypes = listOf(
+            "EKSPOR_DATA",
+            "PERBAIKAN_DATA",
+            "HAPUS_DATA_ANAK",
+            "CABUT_PERSETUJUAN_REKAMAN"
+        )
+        if (requestType !in allowedTypes) {
+            return Result.failure(IllegalArgumentException("Jenis permintaan hak subjek data UU PDP tidak dikenal."))
+        }
+        val cleanNotes = notes.trim()
+        if (cleanNotes.length < 5) {
+            return Result.failure(IllegalArgumentException("Mohon isi catatan permintaan minimal 5 karakter."))
+        }
+        val cleanChildId = targetChildId?.trim()?.ifEmpty { null }
+        val now = System.currentTimeMillis()
+
+        val (initialStatus, autoResponse) = if (requestType == "CABUT_PERSETUJUAN_REKAMAN") {
+            if (cleanChildId != null) {
+                childProfileDao.updateChildRecordingConsent(cleanChildId, false)
+            } else {
+                childProfileDao.updateAllChildrenRecordingConsent(SampleDataSeeder.DEMO_PARENT_ID, false)
+                updateDefaultRecordingConsent(false)
+            }
+            "SELESAI" to "Persetujuan pemantauan & rekaman kelas privat langsung dicabut sesuai hak UU PDP."
+        } else {
+            "DIAJUKAN" to null
+        }
+
+        val entity = DataPrivacyRequestEntity(
+            id = "pdp_${UUID.randomUUID().toString().take(8)}",
+            parentId = SampleDataSeeder.DEMO_PARENT_ID,
+            requestType = requestType,
+            targetChildId = cleanChildId,
+            notes = cleanNotes,
+            status = initialStatus,
+            responseNote = autoResponse,
+            createdAtMs = now,
+            updatedAtMs = now
+        )
+        supportDao.insertDataPrivacyRequest(entity)
+        return Result.success(entity)
+    }
+
+    suspend fun processDataPrivacyRequestByAdmin(
+        requestId: String,
+        newStatus: String,
+        responseNote: String? = null
+    ): Result<DataPrivacyRequestEntity> {
+        val existing = supportDao.getDataPrivacyRequestById(requestId)
+            ?: return Result.failure(IllegalArgumentException("Permintaan hak subjek data tidak ditemukan."))
+        if (newStatus !in listOf("DIAJUKAN", "DIPROSES", "SELESAI")) {
+            return Result.failure(IllegalArgumentException("Status pemrosesan UU PDP tidak valid."))
+        }
+        if (newStatus == "SELESAI" && existing.requestType == "HAPUS_DATA_ANAK" && existing.targetChildId != null) {
+            childProfileDao.softDeleteChild(existing.targetChildId)
+        }
+        val defaultNote = if (newStatus == "SELESAI" && existing.requestType == "HAPUS_DATA_ANAK") {
+            "Profil anak telah dinonaktifkan & dijadwalkan untuk pemusnahan permanen oleh PPDP."
+        } else if (newStatus == "SELESAI") {
+            "Permintaan hak subjek data UU PDP telah selesai diproses."
+        } else {
+            "Sedang ditinjau oleh PPDP / DPO icourse (${LegalDocumentsContent.DPO_EMAIL})."
+        }
+        val updated = existing.copy(
+            status = newStatus,
+            responseNote = responseNote?.trim()?.ifEmpty { null } ?: defaultNote,
+            updatedAtMs = System.currentTimeMillis()
+        )
+        supportDao.updateDataPrivacyRequest(updated)
+        return Result.success(updated)
+    }
+
+    suspend fun buildParentDataExportSummary(): String {
+        val parent = userAndConsentDao.getUserById(SampleDataSeeder.DEMO_PARENT_ID)
+        val consent = userAndConsentDao.getParentConsent(SampleDataSeeder.DEMO_PARENT_ID)
+        val children = childProfileDao.getActiveChildrenForParent(SampleDataSeeder.DEMO_PARENT_ID)
+        val subscriptions = scheduleAndBillingDao.observeParentSubscriptions(SampleDataSeeder.DEMO_PARENT_ID).first()
+        val bookings = scheduleAndBillingDao.observeParentBookings(SampleDataSeeder.DEMO_PARENT_ID).first()
+        val reports = supportDao.observeSafetyReports().first()
+        val privacyRequests = supportDao.observeParentDataPrivacyRequests(SampleDataSeeder.DEMO_PARENT_ID).first()
+
+        return buildString {
+            appendLine("=== EKSPOR SALINAN DATA PRIBADI KELUARGA (PASAL 6 UU PDP) ===")
+            appendLine("Penyelenggara / PPDP: ${LegalDocumentsContent.COMPANY_NAME} (${LegalDocumentsContent.DPO_EMAIL})")
+            appendLine("")
+            appendLine("[1] Akun Orang Tua / Wali")
+            appendLine("- Nama: ${parent?.fullName ?: "-"}")
+            appendLine("- Email: ${parent?.email ?: "-"}")
+            appendLine("- No. HP / WhatsApp: ${parent?.phone ?: "-"}")
+            appendLine("- Zona Waktu: ${parent?.timezone ?: "WIB"}")
+            appendLine("")
+            appendLine("[2] Status Persetujuan UU PDP")
+            appendLine("- Disetujui: ${if (consent?.pdpAccepted == true) "Ya" else "Belum"}")
+            appendLine("- Versi Syarat Layanan: ${consent?.termsVersion ?: LegalDocumentsContent.TERMS_VERSION}")
+            appendLine("- Versi Kebijakan Privasi: ${consent?.privacyVersion ?: LegalDocumentsContent.PRIVACY_VERSION}")
+            appendLine("- Default Rekaman Kelas Privat: ${if (consent?.defaultPrivateRecordingConsent == true) "Diizinkan" else "Tidak Diizinkan"}")
+            appendLine("")
+            appendLine("[3] Profil Anak (Prinsip Minimasi Data — Tanpa NIK, Alamat, Foto Wajah, GPS, atau Iklan)")
+            if (children.isEmpty()) {
+                appendLine("- Tidak ada profil anak aktif.")
+            } else {
+                children.forEachIndexed { idx, child ->
+                    appendLine("${idx + 1}. Nama Panggilan: ${child.nickname} | Kelas: ${child.gradeId} | Avatar: ${child.avatarKey} | Batas: ${child.dailyLimitMinutes} mnt/hari | Izin Rekaman: ${if (child.allowPrivateRecording) "Ya" else "Tidak"} | Bintang: ${child.totalStars} ★ | Lencana: ${child.badgesCount}")
+                }
+            }
+            appendLine("")
+            appendLine("[4] Ringkasan Aktivitas Layanan")
+            appendLine("- Jumlah Langganan Tercatat: ${subscriptions.size}")
+            appendLine("- Jumlah Pemesanan Kelas Live: ${bookings.size}")
+            appendLine("- Jumlah Laporan Keamanan & Pengaduan: ${reports.size}")
+            appendLine("- Jumlah Permintaan Hak Data UU PDP: ${privacyRequests.size}")
+        }.trim()
     }
 
     suspend fun toggleEducationLevel(levelId: String, isActive: Boolean) {
