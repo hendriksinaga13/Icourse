@@ -307,3 +307,142 @@ test("Live class bookings enforce parent/teacher scoping and prevent cross-paren
   await assertFails(parentBDb.collection("bookings").doc("book_1").get());
   await assertFails(parentBDb.collection("bookings").get());
 });
+
+test("Offline sessions, support contacts, community posts, assignments, tryouts & Admin analytics enforce rules", async () => {
+  const now = pastDate(4000);
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const parentADb = testEnv.authenticatedContext(PARENT_A_UID, {
+    email: "ibu.ika@gmail.com",
+    email_verified: true,
+  }).firestore();
+
+  // Admin writes dynamic support/complaint contacts; parent can read, cannot write
+  const contactsPayload = {
+    complaintWhatsappNumber: "6281234567890",
+    complaintWhatsappDisplay: "+62 812-3456-7890",
+    complaintEmail: "pengaduan@ikacourse.id",
+    operatingHours: "Senin–Sabtu, 08.00–20.00 WIB",
+    updatedAt: now,
+  };
+  await assertSucceeds(adminDb.collection("appSettings").doc("supportContacts").set(contactsPayload));
+  await assertSucceeds(parentADb.collection("appSettings").doc("supportContacts").get());
+  await assertFails(parentADb.collection("appSettings").doc("supportContacts").set(contactsPayload));
+
+  // Admin creates OFFLINE session without Zoom URL
+  await assertSucceeds(
+    adminDb.collection("classSessions").doc("sess_offline_1").set({
+      classTypeId: "KELOMPOK_KECIL",
+      gradeId: "SD_4",
+      subjectId: "SD_MTK",
+      teacherId: TEACHER_UID,
+      teacherName: "Kak Dimas Saputra",
+      title: "Bimbel Tatap Muka Pecahan",
+      startEpochMs: Date.now() + 86400000,
+      endEpochMs: Date.now() + 90000000,
+      maxQuota: 5,
+      bookedCount: 0,
+      priceIdr: 85000,
+      deliveryMode: "OFFLINE",
+      locationName: "Cabang iCourse Kemang",
+      locationAddress: "Jl. Kemang Raya No. 12, Jakarta Selatan",
+      mapUrl: "https://maps.google.com/?q=-6.2607,106.8131",
+      meetingProvider: "TATAP_MUKA",
+      meetingUrl: "",
+      status: "OPEN",
+      createdAt: now,
+    })
+  );
+
+  // Community post rules: Admin can pin PENGUMUMAN; Parent can only post unpinned DISKUSI
+  await assertSucceeds(
+    adminDb.collection("communityPosts").doc("post_admin_1").set({
+      authorId: ADMIN_UID,
+      authorName: "Admin iCourse",
+      authorRole: "ADMIN",
+      category: "PENGUMUMAN",
+      title: "Jadwal Tryout Nasional SD",
+      content: "Tryout Matematika & IPA sudah dibuka minggu ini.",
+      pinned: true,
+      likesCount: 0,
+      commentsCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    parentADb.collection("communityPosts").doc("post_parent_bad").set({
+      authorId: PARENT_A_UID,
+      authorName: "Ibu Rina",
+      authorRole: "PARENT",
+      category: "PENGUMUMAN",
+      title: "Spoof Pengumuman",
+      content: "Tidak boleh membuat pengumuman resmi.",
+      pinned: true,
+      likesCount: 0,
+      commentsCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    parentADb.collection("communityPosts").doc("post_parent_ok").set({
+      authorId: PARENT_A_UID,
+      authorName: "Ibu Rina",
+      authorRole: "PARENT",
+      category: "DISKUSI",
+      title: "Tips mendampingi anak kelas 4",
+      content: "Bagaimana cara membagi waktu belajar Matematika di rumah?",
+      pinned: false,
+      likesCount: 0,
+      commentsCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    parentADb.collection("communityPosts").doc("post_admin_1").collection("comments").doc("c_1").set({
+      postId: "post_admin_1",
+      authorId: PARENT_A_UID,
+      authorName: "Ibu Rina",
+      authorRole: "PARENT",
+      body: "Terima kasih infonya, sangat membantu!",
+      createdAt: now,
+    })
+  );
+
+  // Tryout Exam & Attempt
+  await assertSucceeds(
+    adminDb.collection("tryoutExams").doc("try_sd4_1").set({
+      title: "Tryout UTS Matematika SD 4",
+      description: "Simulasi soal ujian tengah semester Matematika kelas 4.",
+      gradeId: "SD_4",
+      subjectId: "SD_MTK",
+      durationMinutes: 20,
+      passingScore: 75,
+      published: true,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    parentADb.collection("users").doc(PARENT_A_UID).collection("tryoutAttempts").doc("att_1").set({
+      childId: "child_1",
+      examId: "try_sd4_1",
+      examTitle: "Tryout UTS Matematika SD 4",
+      scorePercent: 85,
+      correctCount: 17,
+      totalQuestions: 20,
+      passed: true,
+      starsEarned: 25,
+      completedAt: now,
+    })
+  );
+
+  // CollectionGroup analytics: allowed for Admin, denied for regular Parent
+  await assertSucceeds(adminDb.collectionGroup("tryoutAttempts").get());
+  await assertFails(parentADb.collectionGroup("tryoutAttempts").get());
+});
+

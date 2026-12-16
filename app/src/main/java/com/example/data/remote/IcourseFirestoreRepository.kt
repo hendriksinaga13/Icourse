@@ -166,6 +166,66 @@ class IcourseFirestoreRepository(context: Context) {
             "safetyReports"
         )
 
+    fun observeSupportContacts(): Flow<SupportContactsDoc> = callbackFlow {
+        val path = "appSettings/supportContacts"
+        val registration = db.collection("appSettings").document("supportContacts")
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    FirestoreErrorHandler.logError(error, OperationType.GET, path)
+                    trySend(SupportContactsDoc())
+                    return@addSnapshotListener
+                }
+                val doc = if (snapshot != null && snapshot.exists()) {
+                    runCatching {
+                        snapshot.toObject(
+                            SupportContactsDoc::class.java,
+                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                        )
+                    }.getOrNull() ?: SupportContactsDoc()
+                } else {
+                    SupportContactsDoc()
+                }
+                trySend(doc)
+            }
+        awaitClose { registration.remove() }
+    }
+
+    fun observeCommunityPosts(): Flow<List<CommunityPostDoc>> =
+        observeQuery(
+            db.collection("communityPosts"),
+            "communityPosts"
+        )
+
+    fun observePostComments(postId: String): Flow<List<CommunityCommentDoc>> =
+        observeQuery(
+            db.collection("communityPosts").document(postId).collection("comments"),
+            "communityPosts/$postId/comments"
+        )
+
+    fun observeActiveAssignments(): Flow<List<AssignmentDoc>> =
+        observeQuery(
+            db.collection("assignments").whereEqualTo("active", true),
+            "assignments"
+        )
+
+    fun observePublishedTryoutExams(): Flow<List<TryoutExamDoc>> =
+        observeQuery(
+            db.collection("tryoutExams").whereEqualTo("published", true),
+            "tryoutExams"
+        )
+
+    fun observePublishedTryoutQuestions(): Flow<List<TryoutQuestionDoc>> =
+        observeQuery(
+            db.collection("tryoutQuestions").whereEqualTo("published", true),
+            "tryoutQuestions"
+        )
+
+    fun observeTryoutAttempts(uid: String): Flow<List<TryoutAttemptDoc>> =
+        observeQuery(
+            db.collection("users").document(uid).collection("tryoutAttempts"),
+            "users/$uid/tryoutAttempts"
+        )
+
     // -------------------------------------------------------------------------
     // Parent Account & Onboarding
     // -------------------------------------------------------------------------
@@ -619,6 +679,10 @@ class IcourseFirestoreRepository(context: Context) {
                         "teacherName" to session.teacherName,
                         "startEpochMs" to session.startEpochMs,
                         "priceIdr" to session.priceIdr,
+                        "deliveryMode" to session.deliveryMode.ifBlank { "ONLINE" },
+                        "locationName" to session.locationName,
+                        "locationAddress" to session.locationAddress,
+                        "mapUrl" to session.mapUrl,
                         "meetingProvider" to session.meetingProvider,
                         "meetingUrl" to session.meetingUrl,
                         "status" to "HELD",
@@ -823,6 +887,193 @@ class IcourseFirestoreRepository(context: Context) {
             reportId
         } catch (e: Exception) {
             FirestoreErrorHandler.logError(e, OperationType.CREATE, path)
+            throw e
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Komunitas iCourse (Forum Orang Tua & Pengumuman)
+    // -------------------------------------------------------------------------
+    private suspend fun resolveCommunityAuthorRole(uid: String): String {
+        val isAdmin = runCatching {
+            db.collection("admins").document(uid).get().await().exists()
+        }.getOrDefault(false)
+        if (isAdmin) return "ADMIN"
+
+        val isTeacher = runCatching {
+            db.collection("teachers").document(uid).get().await()
+                .getString("verificationStatus") == "VERIFIED"
+        }.getOrDefault(false)
+        return if (isTeacher) "TEACHER" else "PARENT"
+    }
+
+    suspend fun createCommunityPost(
+        uid: String,
+        authorName: String,
+        category: String,
+        title: String,
+        content: String
+    ): Result<String> = runCatching {
+        val postId = "post_${UUID.randomUUID().toString().take(12)}"
+        val path = "communityPosts/$postId"
+        val resolvedRole = resolveCommunityAuthorRole(uid)
+        val safeCategory = if (resolvedRole == "PARENT") "DISKUSI" else category
+        try {
+            db.collection("communityPosts").document(postId).set(
+                mapOf(
+                    "authorId" to uid,
+                    "authorName" to authorName.trim().ifBlank { "Orang Tua iCourse" },
+                    "authorRole" to resolvedRole,
+                    "category" to safeCategory,
+                    "title" to title.trim(),
+                    "content" to content.trim(),
+                    "pinned" to false,
+                    "likesCount" to 0,
+                    "commentsCount" to 0,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            postId
+        } catch (e: Exception) {
+            FirestoreErrorHandler.logError(e, OperationType.CREATE, path)
+            throw e
+        }
+    }
+
+    suspend fun addCommunityComment(
+        postId: String,
+        uid: String,
+        authorName: String,
+        body: String
+    ): Result<Unit> = runCatching {
+        val commentId = "cmt_${UUID.randomUUID().toString().take(12)}"
+        val path = "communityPosts/$postId/comments/$commentId"
+        val resolvedRole = resolveCommunityAuthorRole(uid)
+        val batch = db.batch()
+        val commentRef = db.collection("communityPosts").document(postId)
+            .collection("comments").document(commentId)
+        val postRef = db.collection("communityPosts").document(postId)
+
+        batch.set(
+            commentRef,
+            mapOf(
+                "postId" to postId,
+                "authorId" to uid,
+                "authorName" to authorName.trim().ifBlank { "Orang Tua iCourse" },
+                "authorRole" to resolvedRole,
+                "body" to body.trim(),
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+        )
+        batch.update(
+            postRef,
+            mapOf(
+                "commentsCount" to FieldValue.increment(1L),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        )
+        try {
+            batch.commit().await()
+        } catch (e: Exception) {
+            FirestoreErrorHandler.logError(e, OperationType.WRITE, path)
+            throw e
+        }
+    }
+
+    suspend fun likeCommunityPost(postId: String): Result<Unit> = runCatching {
+        val path = "communityPosts/$postId"
+        try {
+            db.collection("communityPosts").document(postId)
+                .update(
+                    mapOf(
+                        "likesCount" to FieldValue.increment(1L),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                .await()
+        } catch (e: Exception) {
+            FirestoreErrorHandler.logError(e, OperationType.UPDATE, path)
+            throw e
+        }
+    }
+
+    suspend fun deleteCommunityPost(postId: String): Result<Unit> = runCatching {
+        val path = "communityPosts/$postId"
+        try {
+            db.collection("communityPosts").document(postId).delete().await()
+        } catch (e: Exception) {
+            FirestoreErrorHandler.logError(e, OperationType.DELETE, path)
+            throw e
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Tryout Ujian Sekolah
+    // -------------------------------------------------------------------------
+    suspend fun submitTryoutAttempt(
+        uid: String,
+        child: ChildProfileDoc,
+        exam: TryoutExamDoc,
+        correctCount: Int,
+        totalQuestions: Int,
+        allChildProgress: List<ChapterProgressDoc>
+    ): Result<TryoutAttemptDoc> = runCatching {
+        val safeTotal = totalQuestions.coerceAtLeast(1)
+        val safeCorrect = correctCount.coerceIn(0, safeTotal)
+        val scorePercent = ((safeCorrect * 100) / safeTotal).coerceIn(0, 100)
+        val passed = scorePercent >= exam.passingScore
+        val addedStars = when {
+            scorePercent >= 90 -> 50
+            passed -> 35
+            else -> 15
+        }
+        val attemptId = "try_${UUID.randomUUID().toString().take(12)}"
+        val path = "users/$uid/tryoutAttempts/$attemptId"
+        val newTotalStars = (child.totalStars + addedStars).coerceAtMost(1_000_000)
+        val unlockedBadges = IcourseDomainRules.evaluateBadges(allChildProgress, newTotalStars).count { it.unlocked }
+
+        val batch = db.batch()
+        val attemptRef = db.collection("users").document(uid).collection("tryoutAttempts").document(attemptId)
+        batch.set(
+            attemptRef,
+            mapOf(
+                "childId" to child.id,
+                "examId" to exam.id,
+                "examTitle" to exam.title,
+                "scorePercent" to scorePercent,
+                "correctCount" to safeCorrect,
+                "totalQuestions" to safeTotal,
+                "passed" to passed,
+                "starsEarned" to addedStars,
+                "completedAt" to FieldValue.serverTimestamp()
+            )
+        )
+        val childRef = db.collection("users").document(uid).collection("children").document(child.id)
+        batch.update(
+            childRef,
+            mapOf(
+                "totalStars" to newTotalStars,
+                "badgesCount" to unlockedBadges,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        )
+
+        try {
+            batch.commit().await()
+            TryoutAttemptDoc(
+                id = attemptId,
+                childId = child.id,
+                examId = exam.id,
+                examTitle = exam.title,
+                scorePercent = scorePercent,
+                correctCount = safeCorrect,
+                totalQuestions = safeTotal,
+                passed = passed,
+                starsEarned = addedStars
+            )
+        } catch (e: Exception) {
+            FirestoreErrorHandler.logError(e, OperationType.WRITE, path)
             throw e
         }
     }

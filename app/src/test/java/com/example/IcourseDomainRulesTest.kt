@@ -3,8 +3,13 @@ package com.example
 import com.example.data.legal.LegalDocumentsContent
 import com.example.data.legal.SupportContactHelper
 import com.example.data.remote.BookingDoc
+import com.example.data.remote.ChapterDoc
 import com.example.data.remote.ChapterProgressDoc
+import com.example.data.remote.ChildProfileDoc
 import com.example.data.remote.IcourseDomainRules
+import com.example.data.remote.QuizAttemptDoc
+import com.example.data.remote.SubjectDoc
+import com.example.data.remote.TryoutAttemptDoc
 import com.example.data.remote.VideoUrlHelper
 import com.example.data.remote.VoucherDoc
 import org.junit.Assert.assertEquals
@@ -86,7 +91,7 @@ class IcourseDomainRulesTest {
     }
 
     @Test
-    fun supportWhatsAppUri_containsIkaCourseBrandAndEncodedMessage() {
+    fun supportWhatsAppUri_containsIkaCourseBrandAndSupportsDynamicOverrideNumber() {
         val uri = SupportContactHelper.buildWhatsAppSupportUri(
             topic = LegalDocumentsContent.supportTopics.first(),
             userName = "Orang Tua iCourse",
@@ -95,6 +100,82 @@ class IcourseDomainRulesTest {
         )
         assertTrue(uri.startsWith("https://wa.me/${LegalDocumentsContent.CS_WHATSAPP_NUMBER}?text="))
         assertTrue(uri.contains("iCourse"))
+
+        assertEquals("6281234567890", SupportContactHelper.normalizeWhatsAppNumber("0812-3456-7890"))
+        val overrideUri = SupportContactHelper.buildWhatsAppSupportUri(
+            topic = LegalDocumentsContent.supportTopics.first(),
+            userName = "Ibu Rina",
+            timezone = "WIB",
+            overridePhoneNumber = "0812-3456-7890"
+        )
+        assertTrue(overrideUri.startsWith("https://wa.me/6281234567890?text="))
+    }
+
+    @Test
+    fun buildWeeklyReportAndCertificates_computesScoresAndUnlocksSubjectCerts() {
+        val child = ChildProfileDoc(
+            id = "child_1",
+            nickname = "Rafi",
+            gradeId = "SD_4",
+            totalStars = 140,
+            dailyUsedMinutes = 25
+        )
+        val subjects = listOf(
+            SubjectDoc(id = "SD_MTK", name = "Matematika"),
+            SubjectDoc(id = "SD_IPA", name = "IPA")
+        )
+        val chapters = listOf(
+            ChapterDoc(id = "ch1", gradeId = "SD_4", subjectId = "SD_MTK", title = "Pecahan"),
+            ChapterDoc(id = "ch2", gradeId = "SD_4", subjectId = "SD_IPA", title = "Tumbuhan")
+        )
+        val progress = listOf(
+            ChapterProgressDoc(
+                childId = "child_1",
+                chapterId = "ch1",
+                videoCompleted = true,
+                summaryRead = true,
+                quizCompleted = true,
+                bestQuizScore = 90
+            )
+        )
+        val quizAttempts = listOf(
+            QuizAttemptDoc(childId = "child_1", chapterId = "ch1", scorePercent = 90)
+        )
+        val tryoutAttempts = listOf(
+            TryoutAttemptDoc(
+                childId = "child_1",
+                examId = "try_ipa",
+                examTitle = "Tryout IPA SD 4",
+                scorePercent = 85,
+                passed = true
+            )
+        )
+        val bookings = listOf(
+            BookingDoc(childId = "child_1", attendanceStatus = "HADIR", status = "COMPLETED")
+        )
+
+        val report = IcourseDomainRules.buildWeeklyReport(
+            child = child,
+            progressList = progress,
+            quizAttempts = quizAttempts,
+            tryoutAttempts = tryoutAttempts,
+            bookings = bookings
+        )
+        assertEquals(90, report.averageQuizScore)
+        assertEquals(85, report.averageTryoutScore)
+        assertEquals(1, report.tryoutsPassed)
+        assertEquals(1, report.attendedClasses)
+        assertEquals("Baik (Aktif Belajar)", report.predicateLabel)
+
+        val certs = IcourseDomainRules.evaluateCertificates(
+            child = child,
+            subjects = subjects,
+            chapters = chapters,
+            progressList = progress,
+            tryoutAttempts = tryoutAttempts
+        )
+        assertEquals(3, certs.size)
+        assertTrue(certs.all { it.unlocked })
     }
 
     @Test

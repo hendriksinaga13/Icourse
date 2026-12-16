@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -220,8 +221,9 @@ fun ParentSafetyAndSupportTab(
                 }
             }
 
-            // Support CS WhatsApp & Emergency Safety Report
+            // Support CS WhatsApp & Emergency Safety Report (synced dynamically from Web Admin)
             item {
+                val contacts = uiState.supportContacts
                 Card(
                     shape = RoundedCornerShape(22.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -233,9 +235,9 @@ fun ParentSafetyAndSupportTab(
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text("Bantuan & Pelaporan", style = MaterialTheme.typography.titleMedium)
+                        Text("Bantuan & Layanan Pengaduan Resmi", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            text = "CS WhatsApp iCourse aktif ${LegalDocumentsContent.CS_OPERATING_HOURS}. Untuk kendala keamanan anak, gunakan Tombol Lapor berprioritas darurat.",
+                            text = "WhatsApp Pengaduan Resmi: ${contacts.complaintWhatsappDisplay}\nEmail: ${contacts.complaintEmail} • Jam layanan: ${contacts.operatingHours}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -250,12 +252,13 @@ fun ParentSafetyAndSupportTab(
                                         topic = topic,
                                         userName = profile?.fullName ?: "Orang Tua",
                                         roleLabel = "Orang Tua",
-                                        timezone = profile?.timezone ?: "WIB"
+                                        timezone = profile?.timezone ?: "WIB",
+                                        overridePhoneNumber = contacts.complaintWhatsappNumber
                                     )
                                     runCatching {
                                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                                     }.onFailure {
-                                        viewModel.showMessage("WhatsApp CS: ${LegalDocumentsContent.CS_WHATSAPP_DISPLAY}")
+                                        viewModel.showMessage("WhatsApp Pengaduan: ${contacts.complaintWhatsappDisplay}")
                                     }
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = LeafGreenSuccess),
@@ -266,7 +269,7 @@ fun ParentSafetyAndSupportTab(
                             ) {
                                 Icon(Icons.Rounded.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("CS WhatsApp")
+                                Text("WA Pengaduan")
                             }
 
                             Button(
@@ -280,6 +283,74 @@ fun ParentSafetyAndSupportTab(
                                 Icon(Icons.Rounded.ReportProblem, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Tombol Lapor")
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Direct Contact List for Verified Teachers with phoneNumber
+            val teachersWithPhone = uiState.teachers.filter { it.phoneNumber.isNotBlank() }
+            if (teachersWithPhone.isNotEmpty()) {
+                item {
+                    Card(
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text("Kontak Guru Terverifikasi", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = "Hubungi guru untuk koordinasi jadwal kelas Online maupun Tatap Muka.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            teachersWithPhone.forEach { teacher ->
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = SkyBlueContainer.copy(alpha = 0.45f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(teacher.displayName, style = MaterialTheme.typography.titleSmall)
+                                            Text(
+                                                text = teacher.phoneNumber,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = SkyBluePrimary
+                                            )
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                val url = SupportContactHelper.buildDirectWhatsAppUri(
+                                                    teacher.phoneNumber,
+                                                    "Halo ${teacher.displayName}, saya ${profile?.fullName ?: "Orang Tua"} dari aplikasi iCourse ingin berkonsultasi mengenai kelas belajar."
+                                                )
+                                                runCatching {
+                                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                                }
+                                            },
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("whatsapp_teacher_${teacher.id}")
+                                        ) {
+                                            Icon(Icons.Rounded.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("WhatsApp")
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

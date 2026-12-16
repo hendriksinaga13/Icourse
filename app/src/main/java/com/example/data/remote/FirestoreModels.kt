@@ -169,6 +169,7 @@ data class TeacherProfileDoc(
     val educationSummary: String = "",
     val bio: String = "",
     val specialtySubjects: String = "",
+    val phoneNumber: String = "",
     val hourlyRateIdr: Int = 0,
     val ratingAvg: Double = 0.0,
     val ratingCount: Int = 0,
@@ -190,6 +191,10 @@ data class ClassSessionDoc(
     val maxQuota: Int = 1,
     val bookedCount: Int = 0,
     val priceIdr: Int = 0,
+    val deliveryMode: String = "ONLINE",
+    val locationName: String = "",
+    val locationAddress: String = "",
+    val mapUrl: String = "",
     val meetingProvider: String = "GOOGLE_MEET",
     val meetingUrl: String = "",
     val status: String = "OPEN",
@@ -209,6 +214,10 @@ data class BookingDoc(
     val teacherName: String = "",
     val startEpochMs: Long = 0L,
     val priceIdr: Int = 0,
+    val deliveryMode: String = "ONLINE",
+    val locationName: String = "",
+    val locationAddress: String = "",
+    val mapUrl: String = "",
     val meetingProvider: String = "GOOGLE_MEET",
     val meetingUrl: String = "",
     val status: String = "HELD",
@@ -294,12 +303,135 @@ data class SafetyReportDoc(
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
-// Derived gamification & plan models
+@Keep
+@IgnoreExtraProperties
+data class SupportContactsDoc(
+    @DocumentId val id: String = "supportContacts",
+    val complaintWhatsappNumber: String = "6281122009900",
+    val complaintWhatsappDisplay: String = "+62 811-2200-9900",
+    val complaintEmail: String = "bantuan@ikacourse.id",
+    val operatingHours: String = "Senin–Minggu, 07.00–21.00 WIB",
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class CommunityPostDoc(
+    @DocumentId val id: String = "",
+    val authorId: String = "",
+    val authorName: String = "",
+    val authorRole: String = "PARENT",
+    val category: String = "DISKUSI",
+    val title: String = "",
+    val content: String = "",
+    val pinned: Boolean = false,
+    val likesCount: Int = 0,
+    val commentsCount: Int = 0,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class CommunityCommentDoc(
+    @DocumentId val id: String = "",
+    val postId: String = "",
+    val authorId: String = "",
+    val authorName: String = "",
+    val authorRole: String = "PARENT",
+    val body: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class AssignmentDoc(
+    @DocumentId val id: String = "",
+    val title: String = "",
+    val description: String = "",
+    val gradeId: String = "SD_4",
+    val subjectId: String = "SD_MTK",
+    val teacherId: String = "",
+    val teacherName: String = "",
+    val dueEpochMs: Long = 0L,
+    val active: Boolean = true,
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class TryoutExamDoc(
+    @DocumentId val id: String = "",
+    val title: String = "",
+    val description: String = "",
+    val gradeId: String = "SD_4",
+    val subjectId: String = "SD_MTK",
+    val durationMinutes: Int = 20,
+    val passingScore: Int = 75,
+    val published: Boolean = true,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class TryoutQuestionDoc(
+    @DocumentId val id: String = "",
+    val examId: String = "",
+    val orderIndex: Int = 1,
+    val questionText: String = "",
+    val options: List<String> = emptyList(),
+    val correctIndex: Int = 0,
+    val explanationText: String = "",
+    val published: Boolean = true
+)
+
+@Keep
+@IgnoreExtraProperties
+data class TryoutAttemptDoc(
+    @DocumentId val id: String = "",
+    val childId: String = "",
+    val examId: String = "",
+    val examTitle: String = "",
+    val scorePercent: Int = 0,
+    val correctCount: Int = 0,
+    val totalQuestions: Int = 1,
+    val passed: Boolean = false,
+    val starsEarned: Int = 0,
+    @ServerTimestamp val completedAt: Timestamp? = null
+)
+
+// Derived gamification, weekly report, certificates & plan models
 data class BadgeMilestone(
     val id: String,
     val title: String,
     val description: String,
     val iconKey: String,
+    val unlocked: Boolean
+)
+
+data class WeeklyReportSummary(
+    val childNickname: String,
+    val gradeId: String,
+    val studyMinutesEstimate: Int,
+    val videosCompleted: Int,
+    val summariesRead: Int,
+    val quizzesCompleted: Int,
+    val averageQuizScore: Int,
+    val tryoutsPassed: Int,
+    val averageTryoutScore: Int,
+    val attendedClasses: Int,
+    val totalStars: Int,
+    val predicateLabel: String
+)
+
+data class CertificateAchievement(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val childNickname: String,
+    val scoreLabel: String,
+    val certificateNumber: String,
     val unlocked: Boolean
 )
 
@@ -401,6 +533,116 @@ object IcourseDomainRules {
                 unlocked = totalStars >= 100
             )
         )
+    }
+
+    fun buildWeeklyReport(
+        child: ChildProfileDoc,
+        progressList: List<ChapterProgressDoc>,
+        quizAttempts: List<QuizAttemptDoc>,
+        tryoutAttempts: List<TryoutAttemptDoc>,
+        bookings: List<BookingDoc>
+    ): WeeklyReportSummary {
+        val childProgress = progressList.filter { it.childId == child.id }
+        val childQuizzes = quizAttempts.filter { it.childId == child.id }
+        val childTryouts = tryoutAttempts.filter { it.childId == child.id }
+        val attended = bookings.count {
+            it.childId == child.id && (it.attendanceStatus == "HADIR" || it.status == "COMPLETED")
+        }
+
+        val avgQuiz = if (childQuizzes.isNotEmpty()) {
+            childQuizzes.map { it.scorePercent }.average().toInt()
+        } else {
+            val bestScores = childProgress.filter { it.quizCompleted }.map { it.bestQuizScore }
+            if (bestScores.isNotEmpty()) bestScores.average().toInt() else 0
+        }
+
+        val avgTryout = if (childTryouts.isNotEmpty()) {
+            childTryouts.map { it.scorePercent }.average().toInt()
+        } else 0
+
+        val videosDone = childProgress.count { it.videoCompleted }
+        val summariesDone = childProgress.count { it.summaryRead }
+        val quizzesDone = childProgress.count { it.quizCompleted }
+        val tryoutsPassed = childTryouts.count { it.passed }
+
+        val minutesEst = maxOf(
+            child.dailyUsedMinutes,
+            (videosDone * 8) + (summariesDone * 5) + (quizzesDone * 7) + (childTryouts.size * 15) + (attended * 60)
+        )
+
+        val compositeScore = listOfNotNull(
+            avgQuiz.takeIf { it > 0 },
+            avgTryout.takeIf { it > 0 }
+        ).let { if (it.isNotEmpty()) it.average().toInt() else 0 }
+
+        val predicate = when {
+            compositeScore >= 90 || (videosDone >= 3 && quizzesDone >= 2) -> "Sangat Baik (Teladan)"
+            compositeScore >= 75 || videosDone >= 1 -> "Baik (Aktif Belajar)"
+            else -> "Mulai Bertumbuh"
+        }
+
+        return WeeklyReportSummary(
+            childNickname = child.nickname,
+            gradeId = child.gradeId,
+            studyMinutesEstimate = minutesEst,
+            videosCompleted = videosDone,
+            summariesRead = summariesDone,
+            quizzesCompleted = quizzesDone,
+            averageQuizScore = avgQuiz,
+            tryoutsPassed = tryoutsPassed,
+            averageTryoutScore = avgTryout,
+            attendedClasses = attended,
+            totalStars = child.totalStars,
+            predicateLabel = predicate
+        )
+    }
+
+    fun evaluateCertificates(
+        child: ChildProfileDoc,
+        subjects: List<SubjectDoc>,
+        chapters: List<ChapterDoc>,
+        progressList: List<ChapterProgressDoc>,
+        tryoutAttempts: List<TryoutAttemptDoc>
+    ): List<CertificateAchievement> {
+        val childProg = progressList.filter { it.childId == child.id }
+        val childTryouts = tryoutAttempts.filter { it.childId == child.id }
+
+        val subjectCerts = subjects.map { subject ->
+            val subjectChapters = chapters.filter { it.subjectId == subject.id && it.gradeId == child.gradeId }
+            val completedChapters = subjectChapters.filter { ch ->
+                childProg.any { it.chapterId == ch.id && (it.videoCompleted && it.quizCompleted) }
+            }
+            val passedSubjectTryout = childTryouts.any { it.passed && it.examTitle.contains(subject.name, ignoreCase = true) }
+            val unlocked = (subjectChapters.isNotEmpty() && completedChapters.size >= subjectChapters.size) || passedSubjectTryout
+            val bestScore = childProg
+                .filter { p -> subjectChapters.any { it.id == p.chapterId } }
+                .maxOfOrNull { it.bestQuizScore }
+                ?: childTryouts.filter { it.passed }.maxOfOrNull { it.scorePercent }
+                ?: 0
+
+            CertificateAchievement(
+                id = "cert_${child.id}_${subject.id}",
+                title = "Sertifikat Kompetensi ${subject.name}",
+                subtitle = "${child.gradeId.replace("_", " ")} • Selesaikan seluruh bab & kuis atau lulus Tryout ${subject.name}",
+                childNickname = child.nickname,
+                scoreLabel = if (bestScore > 0) "Nilai Terbaik: $bestScore/100" else "Belum ada nilai",
+                certificateNumber = "ICR-CERT-${child.id.takeLast(4).uppercase()}-${subject.id}",
+                unlocked = unlocked
+            )
+        }
+
+        val milestoneUnlocked = childProg.count { it.videoCompleted && it.quizCompleted } >= 1 || child.totalStars >= 100
+        val explorerCert = CertificateAchievement(
+            id = "cert_starter_${child.id}",
+            title = "Sertifikat Pembelajar Aktif iCourse",
+            subtitle = "Menuntaskan minimal 1 bab lengkap (video + kuis) atau mengumpulkan 100 bintang",
+            childNickname = child.nickname,
+            scoreLabel = "${child.totalStars} Bintang Terkumpul",
+            certificateNumber = "ICR-ACT-${child.id.takeLast(6).uppercase()}",
+            unlocked = milestoneUnlocked
+        )
+
+        return listOf(explorerCert) + subjectCerts
     }
 }
 

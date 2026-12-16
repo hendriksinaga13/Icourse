@@ -192,6 +192,7 @@ service cloud.firestore {
              data.educationSummary is string && data.educationSummary.size() >= 3 && data.educationSummary.size() <= 200 &&
              data.bio is string && data.bio.size() >= 5 && data.bio.size() <= 600 &&
              data.specialtySubjects is string && data.specialtySubjects.size() >= 2 && data.specialtySubjects.size() <= 200 &&
+             (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 30)) &&
              data.hourlyRateIdr is int && data.hourlyRateIdr >= 0 && data.hourlyRateIdr <= 5000000 &&
              data.ratingAvg is number && data.ratingAvg >= 0 && data.ratingAvg <= 5 &&
              data.ratingCount is int && data.ratingCount >= 0 && data.ratingCount <= 1000000 &&
@@ -210,8 +211,13 @@ service cloud.firestore {
              data.maxQuota is int && data.maxQuota >= 1 && data.maxQuota <= 50 &&
              data.bookedCount is int && data.bookedCount >= 0 && data.bookedCount <= data.maxQuota &&
              data.priceIdr is int && data.priceIdr >= 0 && data.priceIdr <= 10000000 &&
-             data.meetingProvider in ['ZOOM', 'GOOGLE_MEET'] &&
-             isValidHttpsUrl(data.meetingUrl) &&
+             (!('deliveryMode' in data) || data.deliveryMode in ['ONLINE', 'OFFLINE']) &&
+             (!('locationName' in data) || (data.locationName is string && data.locationName.size() <= 160)) &&
+             (!('locationAddress' in data) || (data.locationAddress is string && data.locationAddress.size() <= 300)) &&
+             (!('mapUrl' in data) || data.mapUrl == '' || isValidHttpsUrl(data.mapUrl)) &&
+             data.meetingProvider in ['ZOOM', 'GOOGLE_MEET', 'TATAP_MUKA'] &&
+             (((!('deliveryMode' in data) || data.deliveryMode == 'ONLINE') && isValidHttpsUrl(data.meetingUrl)) ||
+              ('deliveryMode' in data && data.deliveryMode == 'OFFLINE' && data.meetingUrl is string && data.meetingUrl.size() <= 1000)) &&
              data.status in ['OPEN', 'FULL', 'COMPLETED', 'CANCELLED'] &&
              isValidTimestamp(data.createdAt);
     }
@@ -226,8 +232,13 @@ service cloud.firestore {
              data.teacherName is string && data.teacherName.size() >= 2 && data.teacherName.size() <= 120 &&
              data.startEpochMs is int && data.startEpochMs > 0 &&
              data.priceIdr is int && data.priceIdr >= 0 && data.priceIdr <= 10000000 &&
-             data.meetingProvider in ['ZOOM', 'GOOGLE_MEET'] &&
-             isValidHttpsUrl(data.meetingUrl) &&
+             (!('deliveryMode' in data) || data.deliveryMode in ['ONLINE', 'OFFLINE']) &&
+             (!('locationName' in data) || (data.locationName is string && data.locationName.size() <= 160)) &&
+             (!('locationAddress' in data) || (data.locationAddress is string && data.locationAddress.size() <= 300)) &&
+             (!('mapUrl' in data) || data.mapUrl == '' || isValidHttpsUrl(data.mapUrl)) &&
+             data.meetingProvider in ['ZOOM', 'GOOGLE_MEET', 'TATAP_MUKA'] &&
+             (((!('deliveryMode' in data) || data.deliveryMode == 'ONLINE') && isValidHttpsUrl(data.meetingUrl)) ||
+              ('deliveryMode' in data && data.deliveryMode == 'OFFLINE' && data.meetingUrl is string && data.meetingUrl.size() <= 1000)) &&
              data.status in ['HELD', 'CONFIRMED', 'RESCHEDULED', 'CANCELLED', 'COMPLETED'] &&
              (!('holdExpiresAtMs' in data) || data.holdExpiresAtMs == null || data.holdExpiresAtMs is int) &&
              data.recordingConsent is bool &&
@@ -294,6 +305,83 @@ service cloud.firestore {
              data.status in ['BARU', 'DITINJAU', 'SELESAI'] &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSupportContacts(data) {
+      return data.complaintWhatsappNumber is string && data.complaintWhatsappNumber.size() >= 8 && data.complaintWhatsappNumber.size() <= 25 &&
+             data.complaintWhatsappDisplay is string && data.complaintWhatsappDisplay.size() >= 8 && data.complaintWhatsappDisplay.size() <= 40 &&
+             data.complaintEmail is string && data.complaintEmail.size() >= 5 && data.complaintEmail.size() <= 160 &&
+             data.operatingHours is string && data.operatingHours.size() >= 3 && data.operatingHours.size() <= 120 &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCommunityPost(data) {
+      return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 120 &&
+             data.authorRole in ['ADMIN', 'TEACHER', 'PARENT'] &&
+             data.category in ['PENGUMUMAN', 'DISKUSI', 'INFO_OFFLINE'] &&
+             data.title is string && data.title.size() >= 3 && data.title.size() <= 160 &&
+             data.content is string && data.content.size() >= 5 && data.content.size() <= 2000 &&
+             data.pinned is bool &&
+             data.likesCount is int && data.likesCount >= 0 &&
+             data.commentsCount is int && data.commentsCount >= 0 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCommunityComment(data) {
+      return data.postId is string && data.postId.size() >= 1 && data.postId.size() <= 128 &&
+             data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 120 &&
+             data.authorRole in ['ADMIN', 'TEACHER', 'PARENT'] &&
+             data.body is string && data.body.size() >= 2 && data.body.size() <= 1000 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAssignment(data) {
+      return data.title is string && data.title.size() >= 3 && data.title.size() <= 160 &&
+             data.description is string && data.description.size() >= 5 && data.description.size() <= 1000 &&
+             data.gradeId is string && data.gradeId.size() >= 2 && data.gradeId.size() <= 24 &&
+             data.subjectId is string && data.subjectId.size() >= 2 && data.subjectId.size() <= 64 &&
+             data.teacherId is string && data.teacherId.size() >= 1 && data.teacherId.size() <= 128 &&
+             data.teacherName is string && data.teacherName.size() >= 2 && data.teacherName.size() <= 120 &&
+             data.dueEpochMs is int && data.dueEpochMs > 0 &&
+             data.active is bool &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidTryoutExam(data) {
+      return data.title is string && data.title.size() >= 3 && data.title.size() <= 160 &&
+             data.description is string && data.description.size() >= 5 && data.description.size() <= 600 &&
+             data.gradeId is string && data.gradeId.size() >= 2 && data.gradeId.size() <= 24 &&
+             data.subjectId is string && data.subjectId.size() >= 2 && data.subjectId.size() <= 64 &&
+             data.durationMinutes is int && data.durationMinutes >= 5 && data.durationMinutes <= 180 &&
+             data.passingScore is int && data.passingScore >= 0 && data.passingScore <= 100 &&
+             data.published is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTryoutQuestion(data) {
+      return data.examId is string && data.examId.size() >= 1 && data.examId.size() <= 128 &&
+             data.orderIndex is int && data.orderIndex >= 1 && data.orderIndex <= 200 &&
+             data.questionText is string && data.questionText.size() >= 5 && data.questionText.size() <= 600 &&
+             data.options is list && data.options.size() == 4 && data.options[0] is string &&
+             data.correctIndex is int && data.correctIndex >= 0 && data.correctIndex <= 3 &&
+             data.explanationText is string && data.explanationText.size() >= 5 && data.explanationText.size() <= 1000 &&
+             data.published is bool;
+    }
+
+    function isValidTryoutAttempt(data) {
+      return data.childId is string && data.childId.size() >= 1 && data.childId.size() <= 128 &&
+             data.examId is string && data.examId.size() >= 1 && data.examId.size() <= 128 &&
+             data.examTitle is string && data.examTitle.size() >= 3 && data.examTitle.size() <= 160 &&
+             data.scorePercent is int && data.scorePercent >= 0 && data.scorePercent <= 100 &&
+             data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 200 &&
+             data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 200 &&
+             data.passed is bool &&
+             data.starsEarned is int && data.starsEarned >= 0 && data.starsEarned <= 2000 &&
+             isValidTimestamp(data.completedAt);
     }
 
     // -------------------------------------------------------------------------
@@ -437,6 +525,21 @@ service cloud.firestore {
 
         allow delete: if isValidId(userId) && isValidId(subId) && isAdmin();
       }
+
+      match /tryoutAttempts/{attemptId} {
+        allow get: if isValidId(userId) && isValidId(attemptId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+        allow create: if isValidId(userId) && isValidId(attemptId) &&
+                         (isOwner(userId) || isAdmin()) &&
+                         incoming().keys().hasOnly([
+                           'childId', 'examId', 'examTitle', 'scorePercent', 'correctCount',
+                           'totalQuestions', 'passed', 'starsEarned', 'completedAt'
+                         ]) &&
+                         isValidTryoutAttempt(incoming());
+
+        allow update, delete: if false;
+      }
     }
 
     // -------------------------------------------------------------------------
@@ -511,7 +614,7 @@ service cloud.firestore {
                          incoming().hourlyRateIdr == existing().hourlyRateIdr &&
                          incoming().ratingAvg == existing().ratingAvg &&
                          incoming().ratingCount == existing().ratingCount &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['bio', 'educationSummary', 'specialtySubjects', 'updatedAt'])
+                         incoming().diff(existing()).affectedKeys().hasOnly(['bio', 'educationSummary', 'specialtySubjects', 'phoneNumber', 'updatedAt'])
                        )
                      );
 
@@ -637,6 +740,99 @@ service cloud.firestore {
                        isValidSafetyReport(incoming()) &&
                        incoming().createdAt == existing().createdAt;
       allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. Dynamic Contacts, Community Forum, Assignments & Tryout Exams
+    // -------------------------------------------------------------------------
+    match /appSettings/{settingId} {
+      allow get, list: if isValidId(settingId) && isSignedIn();
+      allow create, update: if isValidId(settingId) && isAdmin() && isValidSupportContacts(incoming());
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+
+    match /communityPosts/{postId} {
+      allow get, list: if isSignedIn();
+
+      allow create: if isValidId(postId) &&
+                       isSignedIn() &&
+                       incoming().authorId == request.auth.uid &&
+                       isValidCommunityPost(incoming()) && (
+                         (isAdmin() && incoming().authorRole == 'ADMIN') ||
+                         (isVerifiedTeacher() && incoming().authorRole == 'TEACHER') ||
+                         (!isAdmin() && !isVerifiedTeacher() && incoming().authorRole == 'PARENT' && incoming().category == 'DISKUSI' && incoming().pinned == false)
+                       );
+
+      allow update: if isValidId(postId) &&
+                       isSignedIn() &&
+                       isValidCommunityPost(incoming()) &&
+                       incoming().authorId == existing().authorId &&
+                       incoming().authorRole == existing().authorRole &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() ||
+                         (isOwner(existing().authorId) &&
+                          incoming().pinned == existing().pinned &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'updatedAt'])) ||
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt']) &&
+                          incoming().likesCount == existing().likesCount + 1) ||
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['commentsCount', 'updatedAt']) &&
+                          incoming().commentsCount == existing().commentsCount + 1)
+                       );
+
+      allow delete: if isValidId(postId) && (isAdmin() || isOwner(existing().authorId));
+
+      match /comments/{commentId} {
+        allow get, list: if isSignedIn();
+        allow create: if isValidId(postId) && isValidId(commentId) &&
+                         isSignedIn() &&
+                         incoming().postId == postId &&
+                         incoming().authorId == request.auth.uid &&
+                         isValidCommunityComment(incoming());
+        allow delete: if isValidId(postId) && isValidId(commentId) && (isAdmin() || isOwner(existing().authorId));
+      }
+    }
+
+    match /assignments/{assignmentId} {
+      allow get: if isValidId(assignmentId) && isSignedIn();
+      allow list: if (isSignedIn() && existing().active == true) || isAdmin() || (isVerifiedTeacher() && existing().teacherId == request.auth.uid);
+      allow create: if isValidId(assignmentId) &&
+                       isValidAssignment(incoming()) &&
+                       (isAdmin() || (isVerifiedTeacher() && incoming().teacherId == request.auth.uid));
+      allow update: if isValidId(assignmentId) &&
+                       isValidAssignment(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       (isAdmin() || (isVerifiedTeacher() && existing().teacherId == request.auth.uid && incoming().teacherId == existing().teacherId));
+      allow delete: if isValidId(assignmentId) && (isAdmin() || (isVerifiedTeacher() && existing().teacherId == request.auth.uid));
+    }
+
+    match /tryoutExams/{examId} {
+      allow get: if isValidId(examId) && ((isSignedIn() && existing().published == true) || isAdmin());
+      allow list: if (isSignedIn() && existing().published == true) || isAdmin();
+      allow create, update: if isValidId(examId) && isAdmin() && isValidTryoutExam(incoming());
+      allow delete: if isValidId(examId) && isAdmin();
+    }
+
+    match /tryoutQuestions/{questionId} {
+      allow get: if isValidId(questionId) && ((isSignedIn() && existing().published == true) || isAdmin());
+      allow list: if (isSignedIn() && existing().published == true) || isAdmin();
+      allow create, update: if isValidId(questionId) && isAdmin() && isValidTryoutQuestion(incoming());
+      allow delete: if isValidId(questionId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // 7. Admin-Only Collection Group Rules for Real-Time Student Analytics
+    // -------------------------------------------------------------------------
+    match /{path=**}/children/{childId} {
+      allow get, list: if isAdmin();
+    }
+    match /{path=**}/progress/{progressId} {
+      allow get, list: if isAdmin();
+    }
+    match /{path=**}/quizAttempts/{attemptId} {
+      allow get, list: if isAdmin();
+    }
+    match /{path=**}/tryoutAttempts/{attemptId} {
+      allow get, list: if isAdmin();
     }
   }
 }

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   collection,
+  collectionGroup,
   deleteDoc,
   doc,
   onSnapshot,
@@ -11,42 +12,67 @@ import {
 } from 'firebase/firestore';
 import {
   BookOpen,
+  CalendarDays,
   CheckCircle2,
+  ClipboardCheck,
   Database,
   Film,
   GraduationCap,
+  MessageSquare,
+  Phone,
   Plus,
   ShieldAlert,
-  Tag,
   Trash2,
   Users
 } from 'lucide-react';
 import { seedInitialIcourseCatalog } from '../seedCurriculum';
 import { detectVideoSourceLabel, extractYouTubeVideoId } from '../videoUrl';
+import { AdminClassesPanel } from './AdminClassesPanel';
+import { AdminOperationsPanel } from './AdminOperationsPanel';
+import { CommunityAndTasksPanel } from './CommunityAndTasksPanel';
+import { StudentAnalyticsSection } from './StudentAnalyticsSection';
+import { TryoutBankPanel } from './TryoutBankPanel';
 import {
   formatIdr,
   type ChapterDoc,
+  type ChapterProgressAnalyticsDoc,
+  type ChildAnalyticsDoc,
+  type ClassSessionDoc,
   type EducationLevelDoc,
   type GradeDoc,
+  type QuizAttemptAnalyticsDoc,
   type QuizQuestionDoc,
   type RefundRequestDoc,
   type SafetyReportDoc,
   type SubjectDoc,
+  type SupportContactsDoc,
   type TeacherProfileDoc,
+  type TryoutAttemptAnalyticsDoc,
+  type TryoutExamDoc,
   type VerificationStatus,
   type VoucherDoc
 } from '../types';
 
-type AdminTab = 'curriculum' | 'levels' | 'teachers' | 'operations';
+type AdminTab =
+  | 'curriculum'
+  | 'tryouts'
+  | 'classes'
+  | 'community'
+  | 'teachers'
+  | 'levels'
+  | 'operations';
 
 interface AdminDashboardProps {
   db: Firestore;
+  adminUid: string;
+  adminName: string;
 }
 
-export const AdminDashboard: React.FC<AdminDashboardProps> = ({ db }) => {
+export const AdminDashboard: React.FC<AdminDashboardProps> = ({ db, adminUid, adminName }) => {
   const [activeTab, setActiveTab] = useState<AdminTab>('curriculum');
   const [statusBanner, setStatusBanner] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [showStudentTable, setShowStudentTable] = useState(true);
 
   // Live Firestore data
   const [levels, setLevels] = useState<EducationLevelDoc[]>([]);
@@ -54,10 +80,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ db }) => {
   const [subjects, setSubjects] = useState<SubjectDoc[]>([]);
   const [chapters, setChapters] = useState<ChapterDoc[]>([]);
   const [questions, setQuestions] = useState<QuizQuestionDoc[]>([]);
+  const [tryoutExams, setTryoutExams] = useState<TryoutExamDoc[]>([]);
   const [teachers, setTeachers] = useState<TeacherProfileDoc[]>([]);
+  const [sessions, setSessions] = useState<ClassSessionDoc[]>([]);
   const [vouchers, setVouchers] = useState<VoucherDoc[]>([]);
   const [refunds, setRefunds] = useState<RefundRequestDoc[]>([]);
   const [reports, setReports] = useState<SafetyReportDoc[]>([]);
+  const [supportContacts, setSupportContacts] = useState<SupportContactsDoc | null>(null);
+
+  // Student analytics (collectionGroup)
+  const [childrenList, setChildrenList] = useState<ChildAnalyticsDoc[]>([]);
+  const [progressList, setProgressList] = useState<ChapterProgressAnalyticsDoc[]>([]);
+  const [quizAttempts, setQuizAttempts] = useState<QuizAttemptAnalyticsDoc[]>([]);
+  const [tryoutAttempts, setTryoutAttempts] = useState<TryoutAttemptAnalyticsDoc[]>([]);
+  const [analyticsError, setAnalyticsError] = useState<string | null>(null);
 
   // Chapter & Video Tutorial Form
   const [editingChapterId, setEditingChapterId] = useState<string | null>(null);
@@ -86,6 +122,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ db }) => {
   const [tUid, setTUid] = useState('');
   const [tEmail, setTEmail] = useState('');
   const [tName, setTName] = useState('');
+  const [tPhone, setTPhone] = useState('');
   const [tEdu, setTEdu] = useState('S1 Pendidikan');
   const [tBio, setTBio] = useState('Pengajar ramah anak berpengalaman di iCourse.');
   const [tSubjects, setTSubjects] = useState('Matematika, IPA');
@@ -94,14 +131,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ db }) => {
   const [tBgCheck, setTBgCheck] = useState(true);
   const [tStatus, setTStatus] = useState<VerificationStatus>('VERIFIED');
 
-  // Voucher Form
-  const [vCode, setVCode] = useState('');
-  const [vType, setVType] = useState<'PERCENT' | 'FIXED'>('PERCENT');
-  const [vVal, setVVal] = useState(20);
-  const [vMin, setVMin] = useState(50000);
-  const [vQuota, setVQuota] = useState(100);
-
   useEffect(() => {
+    const onAnalyticsErr = (err: Error) => {
+      setAnalyticsError(err.message);
+    };
+
     const unsubs = [
       onSnapshot(collection(db, 'educationLevels'), (s) =>
         setLevels(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<EducationLevelDoc, 'id'>) })).sort((a, b) => a.orderIndex - b.orderIndex))
@@ -118,8 +152,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ db }) => {
       onSnapshot(collection(db, 'quizQuestions'), (s) =>
         setQuestions(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<QuizQuestionDoc, 'id'>) })).sort((a, b) => a.orderIndex - b.orderIndex))
       ),
+      onSnapshot(collection(db, 'tryoutExams'), (s) =>
+        setTryoutExams(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<TryoutExamDoc, 'id'>) })))
+      ),
       onSnapshot(collection(db, 'teachers'), (s) =>
         setTeachers(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<TeacherProfileDoc, 'id'>) })))
+      ),
+      onSnapshot(collection(db, 'classSessions'), (s) =>
+        setSessions(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ClassSessionDoc, 'id'>) })).sort((a, b) => a.startEpochMs - b.startEpochMs))
       ),
       onSnapshot(collection(db, 'vouchers'), (s) =>
         setVouchers(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<VoucherDoc, 'id'>) })))
@@ -129,6 +169,31 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ db }) => {
       ),
       onSnapshot(collection(db, 'safetyReports'), (s) =>
         setReports(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SafetyReportDoc, 'id'>) })))
+      ),
+      onSnapshot(doc(db, 'appSettings', 'supportContacts'), (snap) => {
+        if (snap.exists()) {
+          setSupportContacts({ id: snap.id, ...(snap.data() as Omit<SupportContactsDoc, 'id'>) });
+        }
+      }),
+      onSnapshot(
+        collectionGroup(db, 'children'),
+        (s) => setChildrenList(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ChildAnalyticsDoc, 'id'>) }))),
+        onAnalyticsErr
+      ),
+      onSnapshot(
+        collectionGroup(db, 'progress'),
+        (s) => setProgressList(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ChapterProgressAnalyticsDoc, 'id'>) }))),
+        onAnalyticsErr
+      ),
+      onSnapshot(
+        collectionGroup(db, 'quizAttempts'),
+        (s) => setQuizAttempts(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<QuizAttemptAnalyticsDoc, 'id'>) }))),
+        onAnalyticsErr
+      ),
+      onSnapshot(
+        collectionGroup(db, 'tryoutAttempts'),
+        (s) => setTryoutAttempts(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<TryoutAttemptAnalyticsDoc, 'id'>) }))),
+        onAnalyticsErr
       )
     ];
     return () => unsubs.forEach((u) => u());
@@ -141,8 +206,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ db }) => {
   const handleSeedCatalog = async () => {
     setBusy(true);
     try {
-      await seedInitialIcourseCatalog(db);
-      notify('success', 'Kurikulum awal TK–SMA (aktif SD Kelas 4–6), video tutorial contoh, kuis, voucher ICOURSE20, dan FAQ berhasil diisi ke Firestore!');
+      await seedInitialIcourseCatalog(db, adminUid, adminName);
+      notify(
+        'success',
+        'Kurikulum awal SD 4–6, video tutorial, kuis, Bank Soal Tryout, kontak CS, kelas Offline contoh, dan pengumuman Komunitas berhasil diisi ke Firestore!'
+      );
     } catch (err) {
       notify('error', `Gagal mengisi katalog awal: ${(err as Error).message}`);
     } finally {
@@ -250,6 +318,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ db }) => {
         userId: cleanUid,
         email: tEmail.trim(),
         displayName: tName.trim(),
+        phoneNumber: tPhone.trim(),
         verificationStatus: tStatus,
         idCardVerified: tKtp,
         backgroundCheckVerified: tBgCheck,
@@ -264,7 +333,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ db }) => {
       setTUid('');
       setTEmail('');
       setTName('');
-      notify('success', `Data guru "${tName}" disimpan dengan status ${tStatus}.`);
+      setTPhone('');
+      notify('success', `Data & nomor HP guru "${tName}" disimpan (status ${tStatus}) dan tampil di Android.`);
     } catch (err) {
       notify('error', `Gagal menyimpan guru: ${(err as Error).message}`);
     } finally {
@@ -272,80 +342,107 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ db }) => {
     }
   };
 
-  const handleCreateVoucher = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const code = vCode.trim().toUpperCase();
-    if (code.length < 3) return;
-    setBusy(true);
-    try {
-      await setDoc(doc(db, 'vouchers', `voucher_${code.toLowerCase()}`), {
-        code,
-        discountType: vType,
-        discountValue: Number(vVal),
-        minTransactionIdr: Number(vMin),
-        quota: Number(vQuota),
-        usedCount: 0,
-        active: true
-      });
-      setVCode('');
-      notify('success', `Voucher promo ${code} aktif di aplikasi Android!`);
-    } catch (err) {
-      notify('error', `Gagal membuat voucher: ${(err as Error).message}`);
-    } finally {
-      setBusy(false);
-    }
-  };
+  // Real-time KPI calculations
+  const verifiedTeachersCount = teachers.filter((t) => t.verificationStatus === 'VERIFIED').length;
+  const activeQuizChapterCount = new Set(questions.filter((q) => q.published).map((q) => q.chapterId)).size;
+  const activeTryoutsCount = tryoutExams.filter((t) => t.published).length;
+  const activeTicketsCount =
+    reports.filter((r) => r.status !== 'SELESAI').length +
+    refunds.filter((r) => r.status === 'MENUNGGU').length;
+
+  const completedChaptersCount = progressList.filter((p) => p.videoCompleted && p.quizCompleted).length;
+  const allScores = [
+    ...quizAttempts.map((q) => q.scorePercent),
+    ...tryoutAttempts.map((t) => t.scorePercent)
+  ];
+  const avgStudentScore =
+    allScores.length > 0 ? Math.round(allScores.reduce((acc, s) => acc + s, 0) / allScores.length) : 0;
 
   return (
     <div>
-      {/* KPI Summary */}
-      <div className="grid-3" style={{ marginBottom: 20 }}>
+      {/* Real-Time KPI Summary Widgets */}
+      <div className="grid-3" style={{ marginBottom: 14 }}>
         <div className="stat-card">
-          <span className="muted">Total Bab & Video Tutorial</span>
-          <strong>{chapters.length}</strong>
+          <span className="muted">Guru Terverifikasi (Online &amp; Offline)</span>
+          <strong>{verifiedTeachersCount}</strong>
+          <span className="muted">Total terdaftar: {teachers.length} pengajar</span>
         </div>
         <div className="stat-card">
-          <span className="muted">Guru Terverifikasi</span>
-          <strong>{teachers.filter((t) => t.verificationStatus === 'VERIFIED').length}</strong>
+          <span className="muted">Jumlah Video &amp; Bab Materi</span>
+          <strong>{chapters.filter((c) => c.published).length}</strong>
+          <span className="muted">Total draft + terbit: {chapters.length} bab</span>
         </div>
         <div className="stat-card">
-          <span className="muted">Tiket Keamanan / Refund Aktif</span>
-          <strong>
-            {reports.filter((r) => r.status !== 'SELESAI').length +
-              refunds.filter((r) => r.status === 'MENUNGGU').length}
-          </strong>
+          <span className="muted">Kuis &amp; Tryout Aktif</span>
+          <strong>{activeQuizChapterCount + activeTryoutsCount}</strong>
+          <span className="muted">
+            {questions.length} soal kuis • {activeTryoutsCount} paket tryout
+          </span>
         </div>
       </div>
 
-      {statusBanner && (
-        <div className={`alert alert-${statusBanner.type}`}>{statusBanner.text}</div>
+      <div className="grid-3" style={{ marginBottom: 18 }}>
+        <div className="stat-card">
+          <span className="muted">Rata-Rata Skor Siswa (Kuis &amp; Tryout)</span>
+          <strong>{allScores.length > 0 ? `${avgStudentScore}/100` : '—'}</strong>
+          <span className="muted">{allScores.length} kali pengerjaan tercatat</span>
+        </div>
+        <div className="stat-card">
+          <span className="muted">Progres Belajar Siswa</span>
+          <strong>{completedChaptersCount} Bab Tuntas</strong>
+          <span className="muted">{childrenList.length} profil siswa terpantau</span>
+        </div>
+        <div className="stat-card">
+          <div className="row-between">
+            <div>
+              <span className="muted">Tiket Keamanan / Refund</span>
+              <strong>{activeTicketsCount}</strong>
+            </div>
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={() => setShowStudentTable((prev) => !prev)}
+            >
+              {showStudentTable ? 'Tutup Rapor Siswa' : 'Lihat Rapor Siswa'}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {showStudentTable && (
+        <StudentAnalyticsSection
+          childrenList={childrenList}
+          progressList={progressList}
+          quizAttempts={quizAttempts}
+          tryoutAttempts={tryoutAttempts}
+          analyticsError={analyticsError}
+        />
       )}
+
+      {statusBanner && <div className={`alert alert-${statusBanner.type}`}>{statusBanner.text}</div>}
 
       {/* Navigation Tabs */}
       <div className="tabs">
-        <button
-          className={`tab-btn ${activeTab === 'curriculum' ? 'active' : ''}`}
-          onClick={() => setActiveTab('curriculum')}
-        >
-          <Film size={16} /> Kurikulum & Video Tutorial
+        <button className={`tab-btn ${activeTab === 'curriculum' ? 'active' : ''}`} onClick={() => setActiveTab('curriculum')}>
+          <Film size={16} /> Kurikulum &amp; Video
         </button>
-        <button
-          className={`tab-btn ${activeTab === 'levels' ? 'active' : ''}`}
-          onClick={() => setActiveTab('levels')}
-        >
+        <button className={`tab-btn ${activeTab === 'tryouts' ? 'active' : ''}`} onClick={() => setActiveTab('tryouts')}>
+          <ClipboardCheck size={16} /> Bank Soal Tryout
+        </button>
+        <button className={`tab-btn ${activeTab === 'classes' ? 'active' : ''}`} onClick={() => setActiveTab('classes')}>
+          <CalendarDays size={16} /> Kelas Online &amp; Offline
+        </button>
+        <button className={`tab-btn ${activeTab === 'community' ? 'active' : ''}`} onClick={() => setActiveTab('community')}>
+          <MessageSquare size={16} /> Komunitas &amp; Tugas
+        </button>
+        <button className={`tab-btn ${activeTab === 'teachers' ? 'active' : ''}`} onClick={() => setActiveTab('teachers')}>
+          <Users size={16} /> Guru &amp; No. HP
+        </button>
+        <button className={`tab-btn ${activeTab === 'levels' ? 'active' : ''}`} onClick={() => setActiveTab('levels')}>
           <GraduationCap size={16} /> Jenjang TK–SMA
         </button>
-        <button
-          className={`tab-btn ${activeTab === 'teachers' ? 'active' : ''}`}
-          onClick={() => setActiveTab('teachers')}
-        >
-          <Users size={16} /> Verifikasi Guru
-        </button>
-        <button
-          className={`tab-btn ${activeTab === 'operations' ? 'active' : ''}`}
-          onClick={() => setActiveTab('operations')}
-        >
-          <ShieldAlert size={16} /> Voucher, Refund & Keamanan
+        <button className={`tab-btn ${activeTab === 'operations' ? 'active' : ''}`} onClick={() => setActiveTab('operations')}>
+          <ShieldAlert size={16} /> Pengaduan, Voucher &amp; Refund
         </button>
       </div>
 
@@ -358,7 +455,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ db }) => {
                 <div>
                   <h3 style={{ marginBottom: 4 }}>Katalog Firestore Masih Kosong</h3>
                   <p className="muted" style={{ margin: 0 }}>
-                    Klik tombol di samping untuk mengisi otomatis struktur TK–SMA (aktif SD Kelas 4–6), 3 mapel, 5 bab video contoh, kuis, voucher ICOURSE20, dan FAQ.
+                    Klik tombol di samping untuk mengisi otomatis struktur TK–SMA (aktif SD 4–6), video contoh, kuis, Tryout, kontak CS, kelas Offline, dan pengumuman.
                   </p>
                 </div>
                 <button className="btn btn-primary" disabled={busy} onClick={handleSeedCatalog}>
@@ -369,11 +466,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ db }) => {
           )}
 
           <div className="grid-2">
-            {/* Chapter + Bunny Stream Video Form */}
             <form className="card" onSubmit={handleSaveChapter}>
               <h3>{editingChapterId ? 'Edit Bab & Video Tutorial' : 'Tambah Bab & Video Tutorial'}</h3>
               <p className="muted">
-                Tempel link video <strong>YouTube</strong> (<code>youtube.com/watch?v=...</code>, <code>youtu.be/...</code>, atau Shorts), <strong>Bunny Stream HLS (.m3u8)</strong>, atau <strong>MP4 HTTPS</strong>. Video langsung diputar siswa di Android.
+                Tempel link video <strong>YouTube</strong>, <strong>Bunny Stream HLS (.m3u8)</strong>, atau <strong>MP4 HTTPS</strong>. Kecepatan 0.5x–2x dan lompat ±10 detik otomatis aktif di Android.
               </p>
 
               <div className="grid-2">
@@ -502,15 +598,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ db }) => {
               </div>
             </form>
 
-            {/* Quiz Question Builder */}
             <form className="card" onSubmit={handleAddQuizQuestion}>
-              <h3>Tambah Soal Kuis & Pembahasan</h3>
+              <h3>Tambah Soal Kuis &amp; Pembahasan</h3>
               <div className="field">
                 <label>Pilih Bab</label>
-                <select
-                  value={quizChapterId || chapters[0]?.id || ''}
-                  onChange={(e) => setQuizChapterId(e.target.value)}
-                >
+                <select value={quizChapterId || chapters[0]?.id || ''} onChange={(e) => setQuizChapterId(e.target.value)}>
                   {chapters.map((c) => (
                     <option key={c.id} value={c.id}>
                       [{c.gradeId}] Bab {c.orderIndex}: {c.title}
@@ -547,9 +639,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ db }) => {
             </form>
           </div>
 
-          {/* Chapters List */}
           <div className="card">
-            <h3>Daftar Bab & Video Tutorial ({chapters.length})</h3>
+            <h3>Daftar Bab &amp; Video Tutorial ({chapters.length})</h3>
             {chapters.map((ch) => (
               <div key={ch.id} className="row-between" style={{ padding: '12px 0', borderBottom: '1px solid var(--border)' }}>
                 <div>
@@ -586,10 +677,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ db }) => {
                   >
                     Edit
                   </button>
-                  <button
-                    className="btn btn-danger"
-                    onClick={() => deleteDoc(doc(db, 'chapters', ch.id))}
-                  >
+                  <button className="btn btn-danger" onClick={() => deleteDoc(doc(db, 'chapters', ch.id))}>
                     <Trash2 size={15} />
                   </button>
                 </div>
@@ -599,55 +687,54 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ db }) => {
         </div>
       )}
 
-      {/* TAB 2: TK-SMA LEVELS & GRADES */}
-      {activeTab === 'levels' && (
-        <div className="grid-2">
-          <div className="card">
-            <h3>Jenjang Pendidikan (TK–SMA)</h3>
-            {levels.map((lv) => (
-              <div key={lv.id} className="row-between" style={{ padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
-                <div>
-                  <strong>{lv.name}</strong> ({lv.code})
-                </div>
-                <button
-                  className={`btn ${lv.active ? 'btn-success' : 'btn-outline'}`}
-                  onClick={() => updateDoc(doc(db, 'educationLevels', lv.id), { active: !lv.active })}
-                >
-                  {lv.active ? 'Aktif' : 'Nonaktif'}
-                </button>
-              </div>
-            ))}
-          </div>
-          <div className="card">
-            <h3>Daftar Kelas</h3>
-            {grades.map((g) => (
-              <div key={g.id} className="row-between" style={{ padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
-                <div>
-                  <strong>{g.name}</strong> <span className="muted">({g.levelId})</span>
-                </div>
-                <button
-                  className={`btn ${g.active ? 'btn-success' : 'btn-outline'}`}
-                  onClick={() => updateDoc(doc(db, 'grades', g.id), { active: !g.active })}
-                >
-                  {g.active ? 'Aktif di Android' : 'Belum Aktif'}
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
+      {/* TAB 2: SCHOOL EXAM TRYOUT BANK */}
+      {activeTab === 'tryouts' && <TryoutBankPanel db={db} onNotify={notify} />}
+
+      {/* TAB 3: ONLINE & OFFLINE CLASSES */}
+      {activeTab === 'classes' && (
+        <AdminClassesPanel
+          db={db}
+          sessions={sessions}
+          teachers={teachers}
+          adminUid={adminUid}
+          adminName={adminName}
+          busy={busy}
+          setBusy={setBusy}
+          onNotify={notify}
+        />
       )}
 
-      {/* TAB 3: TEACHER VERIFICATION */}
+      {/* TAB 4: COMMUNITY & ASSIGNMENTS */}
+      {activeTab === 'community' && (
+        <CommunityAndTasksPanel
+          db={db}
+          currentUid={adminUid}
+          currentName={adminName}
+          currentRole="ADMIN"
+          onNotify={notify}
+        />
+      )}
+
+      {/* TAB 5: TEACHER VERIFICATION & PHONE NUMBER */}
       {activeTab === 'teachers' && (
         <div className="grid-2">
           <form className="card" onSubmit={handleSaveTeacher}>
-            <h3>Daftarkan / Verifikasi Guru</h3>
+            <h3>Daftarkan / Edit Guru &amp; No. WhatsApp</h3>
             <p className="muted">
-              Hanya guru berstatus <strong>VERIFIED</strong> (KTP & latar belakang terverifikasi) yang dapat masuk Portal Guru dan membuka kelas live.
+              Nomor WhatsApp/HP Guru yang diisi di sini akan otomatis tampil di aplikasi Android Orang Tua pada jadwal kelas &amp; halaman Kontak Layanan.
             </p>
             <div className="field"><label>Firebase UID Guru</label><input value={tUid} onChange={(e) => setTUid(e.target.value)} required /></div>
             <div className="field"><label>Email Gmail Guru</label><input type="email" value={tEmail} onChange={(e) => setTEmail(e.target.value)} required /></div>
             <div className="field"><label>Nama Tampilan Guru</label><input value={tName} onChange={(e) => setTName(e.target.value)} required /></div>
+            <div className="field">
+              <label><Phone size={13} /> Nomor WhatsApp / HP Guru (tampil di Android)</label>
+              <input
+                value={tPhone}
+                onChange={(e) => setTPhone(e.target.value)}
+                placeholder="6281234567890 atau 081234567890"
+                maxLength={30}
+              />
+            </div>
             <div className="field"><label>Pendidikan</label><input value={tEdu} onChange={(e) => setTEdu(e.target.value)} required /></div>
             <div className="field"><label>Mapel Keahlian</label><input value={tSubjects} onChange={(e) => setTSubjects(e.target.value)} required /></div>
             <div className="field"><label>Honor per Sesi (IDR)</label><input type="number" value={tRate} onChange={(e) => setTRate(Number(e.target.value))} required /></div>
@@ -679,10 +766,33 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ db }) => {
                     {t.verificationStatus}
                   </span>
                 </div>
-                <div className="muted">{t.email} • {t.specialtySubjects} • {formatIdr(t.hourlyRateIdr)}/sesi</div>
+                <div className="muted">
+                  {t.email} • {t.specialtySubjects} • {formatIdr(t.hourlyRateIdr)}/sesi
+                </div>
+                <div className="muted">
+                  No. WhatsApp: <strong>{t.phoneNumber ? t.phoneNumber : 'Belum diisi'}</strong>
+                </div>
                 <div className="row-gap" style={{ marginTop: 8 }}>
                   <button
                     className="btn btn-outline"
+                    onClick={() => {
+                      setTUid(t.userId || t.id);
+                      setTEmail(t.email);
+                      setTName(t.displayName);
+                      setTPhone(t.phoneNumber || '');
+                      setTEdu(t.educationSummary);
+                      setTBio(t.bio);
+                      setTSubjects(t.specialtySubjects);
+                      setTRate(t.hourlyRateIdr);
+                      setTKtp(t.idCardVerified);
+                      setTBgCheck(t.backgroundCheckVerified);
+                      setTStatus(t.verificationStatus);
+                    }}
+                  >
+                    Edit / Isi No. HP
+                  </button>
+                  <button
+                    className="btn btn-success"
                     onClick={() => updateDoc(doc(db, 'teachers', t.id), { verificationStatus: 'VERIFIED', idCardVerified: true, backgroundCheckVerified: true, updatedAt: serverTimestamp() })}
                   >
                     Setujui VERIFIED
@@ -700,83 +810,52 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ db }) => {
         </div>
       )}
 
-      {/* TAB 4: VOUCHERS, REFUNDS & SAFETY REPORTS */}
-      {activeTab === 'operations' && (
+      {/* TAB 6: TK-SMA LEVELS & GRADES */}
+      {activeTab === 'levels' && (
         <div className="grid-2">
           <div className="card">
-            <h3><Tag size={16} /> Voucher Promo</h3>
-            <form onSubmit={handleCreateVoucher} style={{ marginBottom: 16 }}>
-              <div className="grid-2">
-                <div className="field"><label>Kode Voucher</label><input value={vCode} onChange={(e) => setVCode(e.target.value.toUpperCase())} placeholder="ICOURSE25" required /></div>
-                <div className="field">
-                  <label>Tipe</label>
-                  <select value={vType} onChange={(e) => setVType(e.target.value as 'PERCENT' | 'FIXED')}>
-                    <option value="PERCENT">Persen (%)</option>
-                    <option value="FIXED">Nominal (Rp)</option>
-                  </select>
-                </div>
-                <div className="field"><label>Nilai Diskon</label><input type="number" min={1} value={vVal} onChange={(e) => setVVal(Number(e.target.value))} required /></div>
-                <div className="field"><label>Kuota</label><input type="number" min={1} value={vQuota} onChange={(e) => setVQuota(Number(e.target.value))} required /></div>
-              </div>
-              <div className="field"><label>Minimal Transaksi (IDR)</label><input type="number" min={0} value={vMin} onChange={(e) => setVMin(Number(e.target.value))} /></div>
-              <button className="btn btn-primary" type="submit" disabled={busy}>Buat Voucher</button>
-            </form>
-
-            {vouchers.map((v) => (
-              <div key={v.id} className="row-between" style={{ padding: '8px 0', borderBottom: '1px solid var(--border)' }}>
-                <div>
-                  <strong>{v.code}</strong> ({v.discountType === 'PERCENT' ? `${v.discountValue}%` : formatIdr(v.discountValue)})
-                  <div className="muted">Terpakai: {v.usedCount}/{v.quota}</div>
-                </div>
+            <h3>Jenjang Pendidikan (TK–SMA)</h3>
+            {levels.map((lv) => (
+              <div key={lv.id} className="row-between" style={{ padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
+                <div><strong>{lv.name}</strong> ({lv.code})</div>
                 <button
-                  className="btn btn-outline"
-                  onClick={() => updateDoc(doc(db, 'vouchers', v.id), { active: !v.active })}
+                  className={`btn ${lv.active ? 'btn-success' : 'btn-outline'}`}
+                  onClick={() => updateDoc(doc(db, 'educationLevels', lv.id), { active: !lv.active })}
                 >
-                  {v.active ? 'Aktif' : 'Nonaktif'}
+                  {lv.active ? 'Aktif' : 'Nonaktif'}
                 </button>
               </div>
             ))}
           </div>
-
-          <div>
-            <div className="card">
-              <h3>Permohonan Refund Orang Tua ({refunds.length})</h3>
-              {refunds.length === 0 && <p className="muted">Belum ada permohonan refund.</p>}
-              {refunds.map((r) => (
-                <div key={r.id} style={{ padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
-                  <div className="row-between">
-                    <strong>{r.reasonType} • {formatIdr(r.refundAmountIdr)}</strong>
-                    <span className="pill pill-gold">{r.status}</span>
-                  </div>
-                  <p className="muted" style={{ margin: '4px 0 8px' }}>{r.reasonDetail}</p>
-                  <div className="row-gap">
-                    <button className="btn btn-success" onClick={() => updateDoc(doc(db, 'refundRequests', r.id), { status: 'DISETUJUI', updatedAt: serverTimestamp() })}>Setujui</button>
-                    <button className="btn btn-danger" onClick={() => updateDoc(doc(db, 'refundRequests', r.id), { status: 'DITOLAK', updatedAt: serverTimestamp() })}>Tolak</button>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="card">
-              <h3>Laporan Keamanan & Bantuan ({reports.length})</h3>
-              {reports.length === 0 && <p className="muted">Belum ada laporan masuk.</p>}
-              {reports.map((rep) => (
-                <div key={rep.id} style={{ padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
-                  <div className="row-between">
-                    <span className={`pill ${rep.category === 'KEAMANAN_ANAK' ? 'pill-red' : 'pill-coral'}`}>{rep.category}</span>
-                    <span className="pill pill-blue">{rep.status}</span>
-                  </div>
-                  <p style={{ margin: '6px 0' }}>{rep.description}</p>
-                  <div className="muted" style={{ marginBottom: 8 }}>Pelapor: {rep.reporterEmail}</div>
-                  <div className="row-gap">
-                    <button className="btn btn-outline" onClick={() => updateDoc(doc(db, 'safetyReports', rep.id), { status: 'DITINJAU', updatedAt: serverTimestamp() })}>Tandai Ditinjau</button>
-                    <button className="btn btn-success" onClick={() => updateDoc(doc(db, 'safetyReports', rep.id), { status: 'SELESAI', updatedAt: serverTimestamp() })}>Selesaikan</button>
-                  </div>
-                </div>
-              ))}
-            </div>
+          <div className="card">
+            <h3>Daftar Kelas</h3>
+            {grades.map((g) => (
+              <div key={g.id} className="row-between" style={{ padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
+                <div><strong>{g.name}</strong> <span className="muted">({g.levelId})</span></div>
+                <button
+                  className={`btn ${g.active ? 'btn-success' : 'btn-outline'}`}
+                  onClick={() => updateDoc(doc(db, 'grades', g.id), { active: !g.active })}
+                >
+                  {g.active ? 'Aktif di Android' : 'Belum Aktif'}
+                </button>
+              </div>
+            ))}
           </div>
         </div>
+      )}
+
+      {/* TAB 7: SUPPORT CONTACTS, VOUCHERS, REFUNDS & SAFETY REPORTS */}
+      {activeTab === 'operations' && (
+        <AdminOperationsPanel
+          db={db}
+          supportContacts={supportContacts}
+          vouchers={vouchers}
+          refunds={refunds}
+          reports={reports}
+          busy={busy}
+          setBusy={setBusy}
+          onNotify={notify}
+        />
       )}
     </div>
   );

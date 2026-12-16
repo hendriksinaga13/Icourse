@@ -5,7 +5,11 @@ import { doc, serverTimestamp, writeBatch, type Firestore } from 'firebase/fires
  * Matematika, IPA, Bahasa Indonesia chapters, sample playable HTTPS MP4 video URLs
  * (replaceable with Bunny Stream HLS .m3u8), quizzes, promo voucher, and FAQs.
  */
-export async function seedInitialIcourseCatalog(db: Firestore): Promise<void> {
+export async function seedInitialIcourseCatalog(
+  db: Firestore,
+  adminUid?: string,
+  adminName?: string
+): Promise<void> {
   const batch = writeBatch(db);
 
   // 1. Education Levels (TK-SMA ready, SD active first)
@@ -46,7 +50,7 @@ export async function seedInitialIcourseCatalog(db: Firestore): Promise<void> {
     batch.set(doc(db, 'subjects', id), data);
   });
 
-  // 4. Starter Chapters (HTTPS MP4 ready to swap with Bunny Stream HLS .m3u8 URLs)
+  // 4. Starter Chapters (HTTPS MP4 ready to swap with Bunny Stream HLS .m3u8 or YouTube URLs)
   const sampleVideoUrl = 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4';
   const chapters = [
     {
@@ -192,8 +196,8 @@ export async function seedInitialIcourseCatalog(db: Firestore): Promise<void> {
     {
       id: 'faq_2',
       category: 'Kelas Live',
-      question: 'Berapa lama batas perubahan atau pembatalan jadwal kelas live?',
-      answer: 'Maksimal 24 jam sebelum kelas dimulai. Jika guru berhalangan, orang tua berhak mengubah jadwal gratis atau refund penuh 100%.',
+      question: 'Apakah iCourse menyediakan kelas Online dan Tatap Muka (Offline)?',
+      answer: 'Ya! Orang Tua dapat memilih sesi Online (Zoom/Google Meet) atau Kelas Tatap Muka (Offline) di lokasi resmi iCourse.',
       orderIndex: 2,
       active: true
     }
@@ -202,6 +206,107 @@ export async function seedInitialIcourseCatalog(db: Firestore): Promise<void> {
     const { id, ...data } = f;
     batch.set(doc(db, 'faqs', id), data);
   });
+
+  // 7. Support Contacts (synced live to Android)
+  batch.set(doc(db, 'appSettings', 'supportContacts'), {
+    complaintWhatsappNumber: '6281122009900',
+    complaintWhatsappDisplay: '+62 811-2200-9900',
+    complaintEmail: 'bantuan@ikacourse.id',
+    operatingHours: 'Senin–Minggu, 07.00–21.00 WIB',
+    updatedAt: serverTimestamp()
+  });
+
+  // 8. Starter School Exam Tryout & Questions
+  batch.set(doc(db, 'tryoutExams', 'tryout_sd4_mtk_1'), {
+    title: 'Tryout Ujian Sekolah Matematika SD 4',
+    description: 'Latihan persiapan UTS/UAS Matematika dengan pembahasan lengkap.',
+    gradeId: 'SD_4',
+    subjectId: 'SD_MTK',
+    durationMinutes: 20,
+    passingScore: 75,
+    published: true,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  });
+
+  const tryoutQuestions = [
+    {
+      id: 'tq_sd4_mtk_1',
+      examId: 'tryout_sd4_mtk_1',
+      orderIndex: 1,
+      questionText: 'Hasil dari 2/5 + 1/5 adalah...',
+      options: ['3/10', '3/5', '2/5', '4/5'],
+      correctIndex: 1,
+      explanationText: 'Penyebut sudah sama (5), sehingga cukup menjumlahkan pembilang: 2 + 1 = 3 -> 3/5.',
+      published: true
+    },
+    {
+      id: 'tq_sd4_mtk_2',
+      examId: 'tryout_sd4_mtk_1',
+      orderIndex: 2,
+      questionText: 'Jika panjang sisi persegi adalah 9 cm, maka kelilingnya adalah...',
+      options: ['18 cm', '27 cm', '36 cm', '81 cm'],
+      correctIndex: 2,
+      explanationText: 'Keliling persegi = 4 x sisi = 4 x 9 cm = 36 cm.',
+      published: true
+    }
+  ];
+  tryoutQuestions.forEach((tq) => {
+    const { id, ...data } = tq;
+    batch.set(doc(db, 'tryoutQuestions', id), data);
+  });
+
+  // 9. Optional Admin-authored starter announcement, assignment & offline demo class
+  if (adminUid) {
+    batch.set(doc(db, 'communityPosts', 'post_welcome_icourse'), {
+      authorId: adminUid,
+      authorName: adminName || 'Admin iCourse',
+      authorRole: 'ADMIN',
+      category: 'PENGUMUMAN',
+      title: 'Selamat Datang di Komunitas iCourse (Online & Tatap Muka)',
+      content: 'Gunakan forum ini untuk berbagi tips belajar bersama Orang Tua lain serta memantau jadwal kelas tatap muka dan tugas mingguan.',
+      pinned: true,
+      likesCount: 1,
+      commentsCount: 0,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+
+    batch.set(doc(db, 'assignments', 'task_sd4_mtk_1'), {
+      title: 'Latihan Pecahan & Tryout Pekan Ini',
+      description: 'Tonton Bab 1 Pecahan Senilai dan selesaikan Tryout Matematika SD 4 sebelum akhir pekan.',
+      gradeId: 'SD_4',
+      subjectId: 'SD_MTK',
+      teacherId: adminUid,
+      teacherName: adminName || 'Tim Pengajar iCourse',
+      dueEpochMs: Date.now() + 7 * 24 * 3600 * 1000,
+      active: true,
+      createdAt: serverTimestamp()
+    });
+
+    const nextStart = Date.now() + 48 * 3600 * 1000;
+    batch.set(doc(db, 'classSessions', 'ses_offline_demo'), {
+      classTypeId: 'KELOMPOK_KECIL',
+      gradeId: 'SD_4',
+      subjectId: 'SD_MTK',
+      teacherId: adminUid,
+      teacherName: adminName || 'Tim Pengajar iCourse',
+      title: 'Klinik Pecahan Tatap Muka (Offline)',
+      startEpochMs: nextStart,
+      endEpochMs: nextStart + 60 * 60 * 1000,
+      maxQuota: 5,
+      bookedCount: 0,
+      priceIdr: 95000,
+      deliveryMode: 'OFFLINE',
+      locationName: 'Ruang Belajar iCourse Pusat',
+      locationAddress: 'Jl. Pendidikan Ceria No. 12, Jakarta Selatan',
+      mapUrl: 'https://maps.google.com/?q=Jakarta+Selatan',
+      meetingProvider: 'TATAP_MUKA',
+      meetingUrl: '',
+      status: 'OPEN',
+      createdAt: serverTimestamp()
+    });
+  }
 
   await batch.commit();
 }

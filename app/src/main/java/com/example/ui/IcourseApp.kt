@@ -1,21 +1,22 @@
 package com.example.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.ChildCare
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.VideoCall
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -42,6 +43,7 @@ import com.example.ui.components.BadgeUnlockedDialog
 import com.example.ui.screens.OnboardingConsentScreen
 import com.example.ui.screens.ParentAccountTab
 import com.example.ui.screens.ParentChildrenTab
+import com.example.ui.screens.ParentCommunityTab
 import com.example.ui.screens.ParentHomeTab
 import com.example.ui.screens.ParentLiveClassTab
 import com.example.ui.screens.ParentSafetyAndSupportTab
@@ -103,13 +105,17 @@ fun IcourseApp(
         return
     }
 
-    // Parent Shell (adaptive NavigationBar on compact, NavigationRail on wide screens)
+    BackHandler(enabled = uiState.activeParentTab == ParentTab.ACCOUNT) {
+        viewModel.selectParentTab(ParentTab.HOME)
+    }
+
+    // Parent Shell (5 concise bottom tabs + TopAppBar Account button; NavigationRail on wide screens)
     val navItems = listOf(
         Triple(ParentTab.HOME, stringResource(R.string.nav_home), Icons.Rounded.Home),
         Triple(ParentTab.CLASSES, stringResource(R.string.nav_classes), Icons.Rounded.VideoCall),
+        Triple(ParentTab.COMMUNITY, stringResource(R.string.nav_community), Icons.Rounded.Forum),
         Triple(ParentTab.CHILDREN, stringResource(R.string.nav_children), Icons.Rounded.ChildCare),
-        Triple(ParentTab.SAFETY, stringResource(R.string.nav_safety), Icons.Rounded.Shield),
-        Triple(ParentTab.ACCOUNT, stringResource(R.string.nav_account), Icons.Rounded.AccountCircle)
+        Triple(ParentTab.SAFETY, stringResource(R.string.nav_safety), Icons.Rounded.Shield)
     )
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -117,7 +123,8 @@ fun IcourseApp(
 
         val tabTitle = when (uiState.activeParentTab) {
             ParentTab.HOME -> "iCourse • Ika Course"
-            ParentTab.CLASSES -> "Kelas Live Online"
+            ParentTab.CLASSES -> "Kelas Online & Tatap Muka"
+            ParentTab.COMMUNITY -> "Komunitas & Pengumuman"
             ParentTab.CHILDREN -> "Profil Anak"
             ParentTab.SAFETY -> "Keamanan & Bantuan"
             ParentTab.ACCOUNT -> "Akun Orang Tua"
@@ -142,6 +149,22 @@ fun IcourseApp(
                             }
                         } else {
                             Text(text = tabTitle, style = MaterialTheme.typography.titleLarge)
+                        }
+                    },
+                    actions = {
+                        IconButton(
+                            onClick = { viewModel.selectParentTab(ParentTab.ACCOUNT) },
+                            modifier = Modifier.testTag("topbar_account_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AccountCircle,
+                                contentDescription = stringResource(R.string.nav_account),
+                                tint = if (uiState.activeParentTab == ParentTab.ACCOUNT) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -173,7 +196,7 @@ fun IcourseApp(
             ) {
                 if (useRail) {
                     NavigationRail {
-                        navItems.forEach { (tab, label, icon) ->
+                        (navItems + Triple(ParentTab.ACCOUNT, stringResource(R.string.nav_account), Icons.Rounded.AccountCircle)).forEach { (tab, label, icon) ->
                             NavigationRailItem(
                                 selected = uiState.activeParentTab == tab,
                                 onClick = { viewModel.selectParentTab(tab) },
@@ -192,6 +215,10 @@ fun IcourseApp(
                             viewModel = viewModel
                         )
                         ParentTab.CLASSES -> ParentLiveClassTab(
+                            uiState = uiState,
+                            viewModel = viewModel
+                        )
+                        ParentTab.COMMUNITY -> ParentCommunityTab(
                             uiState = uiState,
                             viewModel = viewModel
                         )

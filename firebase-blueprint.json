@@ -254,6 +254,7 @@
         "educationSummary": { "type": "string" },
         "bio": { "type": "string" },
         "specialtySubjects": { "type": "string" },
+        "phoneNumber": { "type": "string", "description": "Optional teacher WhatsApp/contact phone number." },
         "hourlyRateIdr": { "type": "integer" },
         "ratingAvg": { "type": "number" },
         "ratingCount": { "type": "integer" },
@@ -291,7 +292,11 @@
         "maxQuota": { "type": "integer" },
         "bookedCount": { "type": "integer" },
         "priceIdr": { "type": "integer" },
-        "meetingProvider": { "type": "string", "enum": ["ZOOM", "GOOGLE_MEET"] },
+        "deliveryMode": { "type": "string", "enum": ["ONLINE", "OFFLINE"] },
+        "locationName": { "type": "string" },
+        "locationAddress": { "type": "string" },
+        "mapUrl": { "type": "string" },
+        "meetingProvider": { "type": "string", "enum": ["ZOOM", "GOOGLE_MEET", "TATAP_MUKA"] },
         "meetingUrl": { "type": "string" },
         "status": { "type": "string", "enum": ["OPEN", "FULL", "COMPLETED", "CANCELLED"] },
         "createdAt": { "type": "string", "format": "date-time" }
@@ -463,6 +468,118 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["reporterUserId", "reporterEmail", "category", "description", "status", "createdAt", "updatedAt"]
+    },
+    "SupportContacts": {
+      "title": "SupportContacts",
+      "description": "Dynamic support/complaint WhatsApp and email settings configured by Admin.",
+      "type": "object",
+      "properties": {
+        "complaintWhatsappNumber": { "type": "string" },
+        "complaintWhatsappDisplay": { "type": "string" },
+        "complaintEmail": { "type": "string" },
+        "operatingHours": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["complaintWhatsappNumber", "complaintWhatsappDisplay", "complaintEmail", "operatingHours", "updatedAt"]
+    },
+    "CommunityPost": {
+      "title": "CommunityPost",
+      "description": "Parent discussion forum and Admin/Teacher announcements.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorRole": { "type": "string", "enum": ["ADMIN", "TEACHER", "PARENT"] },
+        "category": { "type": "string", "enum": ["PENGUMUMAN", "DISKUSI", "INFO_OFFLINE"] },
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "pinned": { "type": "boolean" },
+        "likesCount": { "type": "integer" },
+        "commentsCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "authorRole", "category", "title", "content", "pinned", "likesCount", "commentsCount", "createdAt", "updatedAt"]
+    },
+    "CommunityComment": {
+      "title": "CommunityComment",
+      "description": "Reply on a community forum post.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string" },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorRole": { "type": "string", "enum": ["ADMIN", "TEACHER", "PARENT"] },
+        "body": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["postId", "authorId", "authorName", "authorRole", "body", "createdAt"]
+    },
+    "Assignment": {
+      "title": "Assignment",
+      "description": "Homework or learning task scheduled by Teacher or Admin.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "gradeId": { "type": "string" },
+        "subjectId": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "teacherName": { "type": "string" },
+        "dueEpochMs": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "gradeId", "subjectId", "teacherId", "teacherName", "dueEpochMs", "active", "createdAt"]
+    },
+    "TryoutExam": {
+      "title": "TryoutExam",
+      "description": "Timed school exam tryout package.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "gradeId": { "type": "string" },
+        "subjectId": { "type": "string" },
+        "durationMinutes": { "type": "integer" },
+        "passingScore": { "type": "integer" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "gradeId", "subjectId", "durationMinutes", "passingScore", "published", "createdAt", "updatedAt"]
+    },
+    "TryoutQuestion": {
+      "title": "TryoutQuestion",
+      "description": "Question item for a school exam tryout package.",
+      "type": "object",
+      "properties": {
+        "examId": { "type": "string" },
+        "orderIndex": { "type": "integer" },
+        "questionText": { "type": "string" },
+        "options": { "type": "array" },
+        "correctIndex": { "type": "integer" },
+        "explanationText": { "type": "string" },
+        "published": { "type": "boolean" }
+      },
+      "required": ["examId", "orderIndex", "questionText", "options", "correctIndex", "explanationText", "published"]
+    },
+    "TryoutAttempt": {
+      "title": "TryoutAttempt",
+      "description": "Completed timed tryout attempt by a child.",
+      "type": "object",
+      "properties": {
+        "childId": { "type": "string" },
+        "examId": { "type": "string" },
+        "examTitle": { "type": "string" },
+        "scorePercent": { "type": "integer" },
+        "correctCount": { "type": "integer" },
+        "totalQuestions": { "type": "integer" },
+        "passed": { "type": "boolean" },
+        "starsEarned": { "type": "integer" },
+        "completedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["childId", "examId", "examTitle", "scorePercent", "correctCount", "totalQuestions", "passed", "starsEarned", "completedAt"]
     }
   },
   "firestore": {
@@ -541,6 +658,34 @@
     "/safetyReports/{reportId}": {
       "schema": { "$ref": "#/entities/SafetyReport" },
       "description": "Child safety and service reports."
+    },
+    "/appSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/SupportContacts" },
+      "description": "App-wide support and complaint contact configuration."
+    },
+    "/communityPosts/{postId}": {
+      "schema": { "$ref": "#/entities/CommunityPost" },
+      "description": "Parent discussion forum and Admin/Teacher announcements."
+    },
+    "/communityPosts/{postId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/CommunityComment" },
+      "description": "Community post replies."
+    },
+    "/assignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/Assignment" },
+      "description": "Student learning assignments scheduled by teachers or admin."
+    },
+    "/tryoutExams/{examId}": {
+      "schema": { "$ref": "#/entities/TryoutExam" },
+      "description": "Timed school exam tryout packages."
+    },
+    "/tryoutQuestions/{questionId}": {
+      "schema": { "$ref": "#/entities/TryoutQuestion" },
+      "description": "Questions for school exam tryouts."
+    },
+    "/users/{userId}/tryoutAttempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/TryoutAttempt" },
+      "description": "Child tryout exam attempt history."
     }
   }
 }

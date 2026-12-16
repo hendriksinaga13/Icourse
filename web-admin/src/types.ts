@@ -3,7 +3,8 @@ import type { Timestamp } from 'firebase/firestore';
 export type LevelCode = 'TK' | 'SD' | 'SMP' | 'SMA';
 export type VerificationStatus = 'PENDING' | 'VERIFIED' | 'REJECTED';
 export type ClassTypeId = 'PRIVAT' | 'KELOMPOK_KECIL' | 'REGULER';
-export type MeetingProvider = 'ZOOM' | 'GOOGLE_MEET';
+export type DeliveryMode = 'ONLINE' | 'OFFLINE';
+export type MeetingProvider = 'ZOOM' | 'GOOGLE_MEET' | 'TATAP_MUKA';
 export type SessionStatus = 'OPEN' | 'FULL' | 'COMPLETED' | 'CANCELLED';
 export type BookingStatus = 'HELD' | 'CONFIRMED' | 'RESCHEDULED' | 'CANCELLED' | 'COMPLETED';
 export type AttendanceStatus =
@@ -76,6 +77,7 @@ export interface TeacherProfileDoc {
   educationSummary: string;
   bio: string;
   specialtySubjects: string;
+  phoneNumber?: string;
   hourlyRateIdr: number;
   ratingAvg: number;
   ratingCount: number;
@@ -95,6 +97,10 @@ export interface ClassSessionDoc {
   maxQuota: number;
   bookedCount: number;
   priceIdr: number;
+  deliveryMode?: DeliveryMode;
+  locationName?: string;
+  locationAddress?: string;
+  mapUrl?: string;
   meetingProvider: MeetingProvider;
   meetingUrl: string;
   status: SessionStatus;
@@ -112,6 +118,10 @@ export interface BookingDoc {
   teacherName: string;
   startEpochMs: number;
   priceIdr: number;
+  deliveryMode?: DeliveryMode;
+  locationName?: string;
+  locationAddress?: string;
+  mapUrl?: string;
   meetingProvider: MeetingProvider;
   meetingUrl: string;
   status: BookingStatus;
@@ -160,6 +170,117 @@ export interface SafetyReportDoc {
   status: 'BARU' | 'DITINJAU' | 'SELESAI';
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
+}
+
+export interface SupportContactsDoc {
+  id?: string;
+  complaintWhatsappNumber: string;
+  complaintWhatsappDisplay: string;
+  complaintEmail: string;
+  operatingHours: string;
+  updatedAt?: Timestamp | null;
+}
+
+export type CommunityCategory = 'PENGUMUMAN' | 'DISKUSI' | 'INFO_OFFLINE';
+export type CommunityAuthorRole = 'ADMIN' | 'TEACHER' | 'PARENT';
+
+export interface CommunityPostDoc {
+  id: string;
+  authorId: string;
+  authorName: string;
+  authorRole: CommunityAuthorRole;
+  category: CommunityCategory;
+  title: string;
+  content: string;
+  pinned: boolean;
+  likesCount: number;
+  commentsCount: number;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export interface CommunityCommentDoc {
+  id: string;
+  postId: string;
+  authorId: string;
+  authorName: string;
+  authorRole: CommunityAuthorRole;
+  body: string;
+  createdAt?: Timestamp | null;
+}
+
+export interface AssignmentDoc {
+  id: string;
+  title: string;
+  description: string;
+  gradeId: string;
+  subjectId: string;
+  teacherId: string;
+  teacherName: string;
+  dueEpochMs: number;
+  active: boolean;
+  createdAt?: Timestamp | null;
+}
+
+export interface TryoutExamDoc {
+  id: string;
+  title: string;
+  description: string;
+  gradeId: string;
+  subjectId: string;
+  durationMinutes: number;
+  passingScore: number;
+  published: boolean;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export interface TryoutQuestionDoc {
+  id: string;
+  examId: string;
+  orderIndex: number;
+  questionText: string;
+  options: [string, string, string, string];
+  correctIndex: number;
+  explanationText: string;
+  published: boolean;
+}
+
+export interface ChildAnalyticsDoc {
+  id: string;
+  parentId: string;
+  nickname: string;
+  gradeId: string;
+  totalStars: number;
+  badgesCount: number;
+  dailyUsedMinutes: number;
+}
+
+export interface ChapterProgressAnalyticsDoc {
+  id: string;
+  childId: string;
+  chapterId: string;
+  videoCompleted: boolean;
+  summaryRead: boolean;
+  quizCompleted: boolean;
+  bestQuizScore: number;
+  starsEarned: number;
+}
+
+export interface QuizAttemptAnalyticsDoc {
+  id: string;
+  childId: string;
+  chapterId: string;
+  scorePercent: number;
+}
+
+export interface TryoutAttemptAnalyticsDoc {
+  id: string;
+  childId: string;
+  examId: string;
+  examTitle: string;
+  scorePercent: number;
+  passed: boolean;
 }
 
 export function formatIdr(amount: number): string {

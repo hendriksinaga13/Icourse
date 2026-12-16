@@ -342,13 +342,29 @@ object SupportContactHelper {
         return "ICR-2026-$cleaned"
     }
 
+    fun normalizeWhatsAppNumber(rawPhone: String): String {
+        val digits = rawPhone.filter { it.isDigit() }
+        return when {
+            digits.startsWith("0") && digits.length >= 9 -> "62" + digits.drop(1)
+            digits.isNotEmpty() -> digits
+            else -> LegalDocumentsContent.CS_WHATSAPP_NUMBER
+        }
+    }
+
+    fun buildDirectWhatsAppUri(rawPhone: String, message: String): String {
+        val normalized = normalizeWhatsAppNumber(rawPhone)
+        val encoded = URLEncoder.encode(message, "UTF-8").replace("+", "%20")
+        return "https://wa.me/$normalized?text=$encoded"
+    }
+
     fun buildWhatsAppSupportUri(
         topic: SupportTopic,
         userName: String,
         roleLabel: String = "Orang Tua",
         timezone: String,
         referenceCode: String? = null,
-        extraDetail: String? = null
+        extraDetail: String? = null,
+        overridePhoneNumber: String? = null
     ): String {
         val builder = StringBuilder()
         builder.append("Halo CS ${LegalDocumentsContent.BRAND_NAME}, saya butuh bantuan.\n")
@@ -361,7 +377,8 @@ object SupportContactHelper {
         val detailText = extraDetail?.trim()?.takeIf { it.isNotEmpty() } ?: topic.defaultMessageTemplate
         builder.append("• Pesan: $detailText")
 
-        val encoded = URLEncoder.encode(builder.toString(), "UTF-8").replace("+", "%20")
-        return "https://wa.me/${LegalDocumentsContent.CS_WHATSAPP_NUMBER}?text=$encoded"
+        val targetPhone = overridePhoneNumber?.takeIf { it.isNotBlank() }
+            ?: LegalDocumentsContent.CS_WHATSAPP_NUMBER
+        return buildDirectWhatsAppUri(targetPhone, builder.toString())
     }
 }

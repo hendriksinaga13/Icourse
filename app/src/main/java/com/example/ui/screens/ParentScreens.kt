@@ -33,6 +33,8 @@ import androidx.compose.material.icons.rounded.CardMembership
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Star
@@ -105,6 +107,7 @@ fun ParentHomeTab(
     viewModel: IcourseViewModel
 ) {
     var showProgressModal by remember { mutableStateOf(false) }
+    var showWeeklyReportModal by remember { mutableStateOf(false) }
     var showSubscriptionModal by remember { mutableStateOf(false) }
     var showAddChildDialog by remember { mutableStateOf(false) }
 
@@ -311,9 +314,39 @@ fun ParentHomeTab(
             }
 
             item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    QuickActionCard(
+                        icon = Icons.Rounded.EmojiEvents,
+                        title = "Rapor & Sertifikat",
+                        subtitle = "Rapor mingguan & lulus",
+                        containerColor = SunnyGoldContainer,
+                        tint = Color(0xFF8A5A00),
+                        onClick = { showWeeklyReportModal = true },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("quick_action_weekly_report")
+                    )
+                    QuickActionCard(
+                        icon = Icons.Rounded.Forum,
+                        title = "Komunitas",
+                        subtitle = "${uiState.communityPosts.size} info & diskusi",
+                        containerColor = LeafGreenContainer,
+                        tint = LeafGreenSuccess,
+                        onClick = { viewModel.selectParentTab(ParentTab.COMMUNITY) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("quick_action_community")
+                    )
+                }
+            }
+
+            item {
                 QuickActionCard(
                     icon = Icons.Rounded.VideoCall,
-                    title = "Jadwal Kelas Live Online",
+                    title = "Kelas Online & Tatap Muka",
                     subtitle = "${uiState.bookings.count { it.status == "CONFIRMED" }} kelas terkonfirmasi • ${uiState.openSessions.size} slot tersedia",
                     containerColor = LeafGreenContainer,
                     tint = LeafGreenSuccess,
@@ -370,6 +403,13 @@ fun ParentHomeTab(
         ParentProgressReportDialog(
             uiState = uiState,
             onDismiss = { showProgressModal = false }
+        )
+    }
+
+    if (showWeeklyReportModal) {
+        ParentWeeklyReportAndCertificatesDialog(
+            uiState = uiState,
+            onDismiss = { showWeeklyReportModal = false }
         )
     }
 

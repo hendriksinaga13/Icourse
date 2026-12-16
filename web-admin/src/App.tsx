@@ -182,7 +182,7 @@ export default function App() {
           />
           <div style={{ borderLeft: '1px solid var(--border)', paddingLeft: 12 }}>
             <p style={{ margin: 0, fontWeight: 600, color: 'var(--ink)' }}>Portal Web Admin &amp; Guru</p>
-            <p style={{ margin: 0 }}>Terhubung ke Cloud Firestore</p>
+            <p style={{ margin: 0 }}>Terhubung ke Cloud Firestore • v1.3.0</p>
           </div>
         </div>
 
@@ -235,7 +235,13 @@ export default function App() {
           </div>
         )}
 
-        {role === 'admin' && db && adminViewMode === 'admin' && <AdminDashboard db={db} />}
+        {role === 'admin' && db && adminViewMode === 'admin' && (
+          <AdminDashboard
+            db={db}
+            adminUid={user.uid}
+            adminName={user.displayName || 'Admin iCourse'}
+          />
+        )}
 
         {((role === 'teacher' && db) || (role === 'admin' && db && adminViewMode === 'teacher')) && (
           <TeacherDashboard

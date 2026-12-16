@@ -1,13 +1,18 @@
 package com.example.ui
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.remote.AssignmentDoc
 import com.example.data.remote.BadgeMilestone
 import com.example.data.remote.BookingDoc
+import com.example.data.remote.CertificateAchievement
 import com.example.data.remote.ChapterDoc
 import com.example.data.remote.ChapterProgressDoc
 import com.example.data.remote.ChildProfileDoc
 import com.example.data.remote.ClassSessionDoc
+import com.example.data.remote.CommunityCommentDoc
+import com.example.data.remote.CommunityPostDoc
 import com.example.data.remote.EducationLevelDoc
 import com.example.data.remote.FaqItemDoc
 import com.example.data.remote.FirestoreErrorHandler
@@ -22,10 +27,17 @@ import com.example.data.remote.SafetyReportDoc
 import com.example.data.remote.SubjectDoc
 import com.example.data.remote.SubscriptionDoc
 import com.example.data.remote.SubscriptionPlanOption
+import com.example.data.remote.SupportContactsDoc
 import com.example.data.remote.TeacherProfileDoc
+import com.example.data.remote.TryoutAttemptDoc
+import com.example.data.remote.TryoutExamDoc
+import com.example.data.remote.TryoutQuestionDoc
 import com.example.data.remote.UserProfileDoc
 import com.example.data.remote.VoucherDoc
+import com.example.data.remote.WeeklyReportSummary
 import com.example.data.remote.todayDateIso
+import com.example.notifications.IcourseReminderScheduler
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -42,6 +54,7 @@ enum class AppMode {
 enum class ParentTab {
     HOME,
     CLASSES,
+    COMMUNITY,
     CHILDREN,
     SAFETY,
     ACCOUNT
@@ -61,6 +74,7 @@ data class IcourseUiState(
     val quizQuestions: List<QuizQuestionDoc> = emptyList(),
     val progressList: List<ChapterProgressDoc> = emptyList(),
     val quizAttempts: List<QuizAttemptDoc> = emptyList(),
+    val tryoutAttempts: List<TryoutAttemptDoc> = emptyList(),
     val subscriptions: List<SubscriptionDoc> = emptyList(),
     val teachers: List<TeacherProfileDoc> = emptyList(),
     val openSessions: List<ClassSessionDoc> = emptyList(),
@@ -70,6 +84,11 @@ data class IcourseUiState(
     val refundRequests: List<RefundRequestDoc> = emptyList(),
     val faqs: List<FaqItemDoc> = emptyList(),
     val safetyReports: List<SafetyReportDoc> = emptyList(),
+    val supportContacts: SupportContactsDoc = SupportContactsDoc(),
+    val communityPosts: List<CommunityPostDoc> = emptyList(),
+    val assignments: List<AssignmentDoc> = emptyList(),
+    val tryoutExams: List<TryoutExamDoc> = emptyList(),
+    val tryoutQuestions: List<TryoutQuestionDoc> = emptyList(),
     val isBusy: Boolean = false,
     val snackbarMessage: String? = null,
     val newlyUnlockedBadges: List<BadgeMilestone> = emptyList()
@@ -87,11 +106,32 @@ data class IcourseUiState(
     fun progressForChild(childId: String): List<ChapterProgressDoc> =
         progressList.filter { it.childId == childId }
 
+    fun tryoutsForChild(childId: String): List<TryoutAttemptDoc> =
+        tryoutAttempts.filter { it.childId == childId }
+
     fun dailyUsedToday(child: ChildProfileDoc): Int =
         if (child.lastStudyDateIso == todayDateIso()) child.dailyUsedMinutes else 0
 
     fun isDailyLimitReached(child: ChildProfileDoc): Boolean =
         dailyUsedToday(child) >= child.dailyLimitMinutes
+
+    fun weeklyReportFor(child: ChildProfileDoc): WeeklyReportSummary =
+        IcourseDomainRules.buildWeeklyReport(
+            child = child,
+            progressList = progressList,
+            quizAttempts = quizAttempts,
+            tryoutAttempts = tryoutAttempts,
+            bookings = bookings
+        )
+
+    fun certificatesFor(child: ChildProfileDoc): List<CertificateAchievement> =
+        IcourseDomainRules.evaluateCertificates(
+            child = child,
+            subjects = subjects,
+            chapters = chapters,
+            progressList = progressList,
+            tryoutAttempts = tryoutAttempts
+        )
 }
 
 private data class FamilyDataBundle(
@@ -100,6 +140,7 @@ private data class FamilyDataBundle(
     val children: List<ChildProfileDoc> = emptyList(),
     val progress: List<ChapterProgressDoc> = emptyList(),
     val attempts: List<QuizAttemptDoc> = emptyList(),
+    val tryoutAttempts: List<TryoutAttemptDoc> = emptyList(),
     val subscriptions: List<SubscriptionDoc> = emptyList()
 )
 
@@ -122,7 +163,15 @@ private data class LiveAndBillingBundle(
 private data class SupportBundle(
     val refunds: List<RefundRequestDoc> = emptyList(),
     val faqs: List<FaqItemDoc> = emptyList(),
-    val reports: List<SafetyReportDoc> = emptyList()
+    val reports: List<SafetyReportDoc> = emptyList(),
+    val supportContacts: SupportContactsDoc = SupportContactsDoc()
+)
+
+private data class CommunityAndExamBundle(
+    val posts: List<CommunityPostDoc> = emptyList(),
+    val assignments: List<AssignmentDoc> = emptyList(),
+    val tryoutExams: List<TryoutExamDoc> = emptyList(),
+    val tryoutQuestions: List<TryoutQuestionDoc> = emptyList()
 )
 
 private data class LocalNavState(
@@ -143,7 +192,7 @@ class IcourseViewModel(
 
     private val localState = MutableStateFlow(LocalNavState())
 
-    private val familyFlow = combine(
+    private val familyBaseFlow = combine(
         repository.observeUserProfile(currentUid),
         repository.observeChildren(currentUid),
         repository.observeProgress(currentUid),
@@ -158,6 +207,13 @@ class IcourseViewModel(
             attempts = attempts.sortedByDescending { it.completedAt?.seconds ?: 0L },
             subscriptions = subs.sortedByDescending { it.endEpochMs }
         )
+    }
+
+    private val familyFlow = combine(
+        familyBaseFlow,
+        repository.observeTryoutAttempts(currentUid)
+    ) { base, tryouts ->
+        base.copy(tryoutAttempts = tryouts.sortedByDescending { it.completedAt?.seconds ?: 0L })
     }
 
     private val catalogFlow = combine(
@@ -195,22 +251,51 @@ class IcourseViewModel(
     private val supportFlow = combine(
         repository.observeParentRefundRequests(currentUid),
         repository.observeActiveFaqs(),
-        repository.observeMySafetyReports(currentUid)
-    ) { refunds, faqs, reports ->
+        repository.observeMySafetyReports(currentUid),
+        repository.observeSupportContacts()
+    ) { refunds, faqs, reports, contacts ->
         SupportBundle(
             refunds = refunds.sortedByDescending { it.createdAt?.seconds ?: 0L },
             faqs = faqs.sortedBy { it.orderIndex },
-            reports = reports.sortedByDescending { it.createdAt?.seconds ?: 0L }
+            reports = reports.sortedByDescending { it.createdAt?.seconds ?: 0L },
+            supportContacts = contacts
         )
     }
 
-    val uiState: StateFlow<IcourseUiState> = combine(
+    private val communityAndExamFlow = combine(
+        repository.observeCommunityPosts(),
+        repository.observeActiveAssignments(),
+        repository.observePublishedTryoutExams(),
+        repository.observePublishedTryoutQuestions()
+    ) { posts, assignments, tryouts, tryoutQuestions ->
+        CommunityAndExamBundle(
+            posts = posts.sortedWith(
+                compareByDescending<CommunityPostDoc> { it.pinned }
+                    .thenByDescending { it.createdAt?.seconds ?: 0L }
+            ),
+            assignments = assignments.sortedBy { it.dueEpochMs },
+            tryoutExams = tryouts.sortedBy { it.title },
+            tryoutQuestions = tryoutQuestions.sortedBy { it.orderIndex }
+        )
+    }
+
+    private val externalBundlesFlow = combine(
         familyFlow,
         catalogFlow,
         liveAndBillingFlow,
         supportFlow,
+        communityAndExamFlow
+    ) { family, catalog, live, support, communityAndExam ->
+        Triple(family to catalog, live to support, communityAndExam)
+    }
+
+    val uiState: StateFlow<IcourseUiState> = combine(
+        externalBundlesFlow,
         localState
-    ) { family, catalog, live, support, nav ->
+    ) { bundles, nav ->
+        val (familyCatalog, liveSupport, communityAndExam) = bundles
+        val (family, catalog) = familyCatalog
+        val (live, support) = liveSupport
         val validChildId = nav.selectedChildId
             ?.takeIf { id -> family.children.any { it.id == id } }
             ?: family.children.firstOrNull()?.id
@@ -229,6 +314,7 @@ class IcourseViewModel(
             quizQuestions = catalog.questions,
             progressList = family.progress,
             quizAttempts = family.attempts,
+            tryoutAttempts = family.tryoutAttempts,
             subscriptions = family.subscriptions,
             teachers = live.teachers,
             openSessions = live.sessions,
@@ -238,6 +324,11 @@ class IcourseViewModel(
             refundRequests = support.refunds,
             faqs = support.faqs,
             safetyReports = support.reports,
+            supportContacts = support.supportContacts,
+            communityPosts = communityAndExam.posts,
+            assignments = communityAndExam.assignments,
+            tryoutExams = communityAndExam.tryoutExams,
+            tryoutQuestions = communityAndExam.tryoutQuestions,
             isBusy = nav.isBusy,
             snackbarMessage = nav.snackbarMessage,
             newlyUnlockedBadges = nav.newlyUnlockedBadges
@@ -757,5 +848,154 @@ class IcourseViewModel(
                 )
             }
         }
+    }
+
+    // -------------------------------------------------------------------------
+    // Komunitas iCourse (Forum Orang Tua & Pengumuman)
+    // -------------------------------------------------------------------------
+    fun observePostComments(postId: String): Flow<List<CommunityCommentDoc>> =
+        repository.observePostComments(postId)
+
+    fun createCommunityPost(title: String, content: String) {
+        val cleanTitle = title.trim()
+        val cleanContent = content.trim()
+        if (cleanTitle.length < 3 || cleanContent.length < 5) {
+            showMessage("Judul minimal 3 karakter dan isi diskusi minimal 5 karakter.")
+            return
+        }
+        val authorName = uiState.value.userProfile?.fullName?.ifBlank { currentDisplayName }
+            ?: currentDisplayName.ifBlank { "Orang Tua iCourse" }
+
+        viewModelScope.launch {
+            localState.update { it.copy(isBusy = true) }
+            val result = repository.createCommunityPost(
+                uid = currentUid,
+                authorName = authorName,
+                category = "DISKUSI",
+                title = cleanTitle,
+                content = cleanContent
+            )
+            localState.update {
+                it.copy(
+                    isBusy = false,
+                    snackbarMessage = result.fold(
+                        onSuccess = { "Topik diskusi berhasil diterbitkan di Komunitas iCourse!" },
+                        onFailure = { err -> FirestoreErrorHandler.friendlyMessage(err) }
+                    )
+                )
+            }
+        }
+    }
+
+    fun addCommunityComment(postId: String, body: String) {
+        val cleanBody = body.trim()
+        if (cleanBody.length < 2) {
+            showMessage("Komentar terlalu singkat.")
+            return
+        }
+        val authorName = uiState.value.userProfile?.fullName?.ifBlank { currentDisplayName }
+            ?: currentDisplayName.ifBlank { "Orang Tua iCourse" }
+
+        viewModelScope.launch {
+            localState.update { it.copy(isBusy = true) }
+            val result = repository.addCommunityComment(postId, currentUid, authorName, cleanBody)
+            localState.update {
+                it.copy(
+                    isBusy = false,
+                    snackbarMessage = result.fold(
+                        onSuccess = { "Komentar ditambahkan." },
+                        onFailure = { err -> FirestoreErrorHandler.friendlyMessage(err) }
+                    )
+                )
+            }
+        }
+    }
+
+    fun likeCommunityPost(postId: String) {
+        viewModelScope.launch {
+            repository.likeCommunityPost(postId).onFailure { err ->
+                showMessage(FirestoreErrorHandler.friendlyMessage(err))
+            }
+        }
+    }
+
+    fun deleteCommunityPost(postId: String) {
+        viewModelScope.launch {
+            localState.update { it.copy(isBusy = true) }
+            val result = repository.deleteCommunityPost(postId)
+            localState.update {
+                it.copy(
+                    isBusy = false,
+                    snackbarMessage = result.fold(
+                        onSuccess = { "Postingan dihapus." },
+                        onFailure = { err -> FirestoreErrorHandler.friendlyMessage(err) }
+                    )
+                )
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Tryout Ujian Sekolah & Pengingat Lokal
+    // -------------------------------------------------------------------------
+    fun submitTryoutResult(
+        child: ChildProfileDoc,
+        exam: TryoutExamDoc,
+        correctCount: Int,
+        totalQuestions: Int,
+        onCompleted: (TryoutAttemptDoc) -> Unit
+    ) {
+        val state = uiState.value
+        val childProgress = state.progressForChild(child.id)
+        val prevUnlocked = IcourseDomainRules.evaluateBadges(childProgress, child.totalStars)
+            .filter { it.unlocked }.map { it.id }.toSet()
+
+        viewModelScope.launch {
+            localState.update { it.copy(isBusy = true) }
+            val result = repository.submitTryoutAttempt(
+                uid = currentUid,
+                child = child,
+                exam = exam,
+                correctCount = correctCount,
+                totalQuestions = totalQuestions,
+                allChildProgress = childProgress
+            )
+            result.fold(
+                onSuccess = { attempt ->
+                    val newlyUnlocked = IcourseDomainRules.evaluateBadges(
+                        childProgress,
+                        child.totalStars + attempt.starsEarned
+                    ).filter { it.unlocked && it.id !in prevUnlocked }
+                    localState.update {
+                        it.copy(
+                            isBusy = false,
+                            snackbarMessage = "Tryout selesai! Nilai ${attempt.scorePercent}% (+${attempt.starsEarned} bintang).",
+                            newlyUnlockedBadges = newlyUnlocked
+                        )
+                    }
+                    onCompleted(attempt)
+                },
+                onFailure = { err ->
+                    localState.update {
+                        it.copy(isBusy = false, snackbarMessage = FirestoreErrorHandler.friendlyMessage(err))
+                    }
+                }
+            )
+        }
+    }
+
+    fun syncLocalReminders(context: Context) {
+        if (!IcourseReminderScheduler.hasNotificationPermission(context)) return
+        val state = uiState.value
+        state.bookings
+            .filter { it.status == "CONFIRMED" || it.status == "RESCHEDULED" }
+            .forEach { booking ->
+                IcourseReminderScheduler.scheduleBookingReminders(context, booking)
+            }
+        state.assignments
+            .filter { it.active }
+            .forEach { assignment ->
+                IcourseReminderScheduler.scheduleAssignmentReminder(context, assignment)
+            }
     }
 }

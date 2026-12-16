@@ -21,11 +21,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Assignment
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
@@ -82,6 +84,7 @@ fun StudentModeScreen(
 ) {
     var selectedSubjectId by remember { mutableStateOf<String?>(null) }
     var selectedChapterId by remember { mutableStateOf<String?>(null) }
+    var selectedTryoutExamId by remember { mutableStateOf<String?>(null) }
     var showExitPinDialog by remember { mutableStateOf(false) }
     var showResetPinDialog by remember { mutableStateOf(false) }
     var pinError by remember { mutableStateOf<String?>(null) }
@@ -101,12 +104,29 @@ fun StudentModeScreen(
     // Intercept system back press cleanly
     BackHandler {
         when {
+            selectedTryoutExamId != null -> selectedTryoutExamId = null
             selectedChapterId != null -> selectedChapterId = null
             selectedSubjectId != null -> selectedSubjectId = null
             else -> {
                 pinError = null
                 showExitPinDialog = true
             }
+        }
+    }
+
+    if (selectedTryoutExamId != null) {
+        val exam = uiState.tryoutExams.firstOrNull { it.id == selectedTryoutExamId }
+        if (exam != null && !isLimitReached) {
+            StudentTryoutRunnerScreen(
+                child = child,
+                exam = exam,
+                questions = uiState.tryoutQuestions.filter { it.examId == exam.id }.sortedBy { it.orderIndex },
+                viewModel = viewModel,
+                onBack = { selectedTryoutExamId = null }
+            )
+            return
+        } else {
+            selectedTryoutExamId = null
         }
     }
 
@@ -329,6 +349,98 @@ fun StudentModeScreen(
                                 completedCount = completedCount,
                                 onClick = { selectedSubjectId = subject.id }
                             )
+                        }
+                    }
+
+                    // Bank Soal Tryout Ujian Sekolah
+                    val relevantTryouts = uiState.tryoutExams.filter {
+                        it.gradeId == child.gradeId
+                    }.ifEmpty { uiState.tryoutExams }
+                    if (relevantTryouts.isNotEmpty()) {
+                        item {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text("Bank Soal Tryout Ujian Sekolah", style = MaterialTheme.typography.titleLarge)
+                        }
+                        items(relevantTryouts, key = { it.id }) { exam ->
+                            val qCount = uiState.tryoutQuestions.count { it.examId == exam.id }
+                            val bestAttempt = uiState.tryoutsForChild(child.id)
+                                .filter { it.examId == exam.id }
+                                .maxByOrNull { it.scorePercent }
+                            Card(
+                                onClick = { selectedTryoutExamId = exam.id },
+                                shape = RoundedCornerShape(22.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = BorderStroke(1.dp, SkyBluePrimary.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("student_tryout_${exam.id}")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(50.dp)
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(SkyBlueContainer),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Rounded.Quiz, contentDescription = null, tint = SkyBluePrimary)
+                                    }
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(exam.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            text = "$qCount soal • ${exam.durationMinutes} menit • KKM ${exam.passingScore}%",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        if (bestAttempt != null) {
+                                            Text(
+                                                text = "Nilai terbaik: ${bestAttempt.scorePercent}% (${if (bestAttempt.passed) "Lulus" else "Ulangi lagi"})",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (bestAttempt.passed) LeafGreenSuccess else CoralOrangeSecondary
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Active Assignments from Teachers
+                    val childTasks = uiState.assignments.filter {
+                        it.gradeId == child.gradeId
+                    }.ifEmpty { uiState.assignments }
+                    if (childTasks.isNotEmpty()) {
+                        item {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text("Tugas dari Guru", style = MaterialTheme.typography.titleLarge)
+                        }
+                        items(childTasks, key = { it.id }) { task ->
+                            Card(
+                                shape = RoundedCornerShape(20.dp),
+                                colors = CardDefaults.cardColors(containerColor = CoralOrangeContainer.copy(alpha = 0.35f)),
+                                border = BorderStroke(1.dp, CoralOrangeSecondary.copy(alpha = 0.35f))
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    Icon(Icons.Rounded.Assignment, contentDescription = null, tint = CoralOrangeSecondary)
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(task.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                        Text("Guru: ${task.teacherName}", style = MaterialTheme.typography.labelSmall, color = CoralOrangeSecondary)
+                                        Text(task.description, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
                         }
                     }
                 }

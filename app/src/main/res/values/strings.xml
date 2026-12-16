@@ -20,6 +20,7 @@
     <!-- Navigation -->
     <string name="nav_home">Beranda</string>
     <string name="nav_classes">Kelas Live</string>
+    <string name="nav_community">Komunitas</string>
     <string name="nav_children">Profil Anak</string>
     <string name="nav_safety">Keamanan</string>
     <string name="nav_account">Akun</string>
@@ -37,4 +38,8 @@
     <string name="cd_video_player">Pemutar video tutorial iCourse</string>
     <string name="cd_brand_logo">Logo resmi iCourse Ika Course</string>
     <string name="cd_splash_screen">Layar pembuka resmi iCourse Ika Course</string>
+    <string name="cd_community_post">Unggahan komunitas iCourse</string>
+    <string name="cd_certificate">Sertifikat pencapaian siswa iCourse</string>
+    <string name="cd_map_location">Lokasi kelas tatap muka</string>
+    <string name="cd_whatsapp_contact">Hubungi via WhatsApp</string>
 </resources>

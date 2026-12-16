@@ -20,9 +20,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.LocalOffer
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Star
@@ -31,7 +35,6 @@ import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.VideoCall
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -56,8 +59,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.legal.SupportContactHelper
 import com.example.data.remote.BookingDoc
 import com.example.data.remote.IcourseDomainRules
 import com.example.ui.IcourseUiState
@@ -85,6 +91,7 @@ fun ParentLiveClassTab(
 
     var viewSection by remember { mutableStateOf("BOOK") } // BOOK or MY_BOOKINGS
     var selectedChildId by remember(uiState.children) { mutableStateOf(uiState.activeChild?.id) }
+    var selectedDeliveryMode by remember { mutableStateOf("ALL") } // ALL, ONLINE, OFFLINE
     var selectedClassType by remember { mutableStateOf("ALL") }
     var selectedSubjectId by remember { mutableStateOf("ALL") }
     var selectedTeacherId by remember { mutableStateOf("ANY") }
@@ -106,17 +113,20 @@ fun ParentLiveClassTab(
     val filteredSessions = remember(
         uiState.openSessions,
         selectedChild,
+        selectedDeliveryMode,
         selectedClassType,
         selectedSubjectId,
         selectedTeacherId
     ) {
         uiState.openSessions.filter { s ->
+            val mode = s.deliveryMode.ifBlank { "ONLINE" }
+            val matchMode = selectedDeliveryMode == "ALL" || mode == selectedDeliveryMode
             val matchType = selectedClassType == "ALL" || s.classTypeId == selectedClassType
             val matchSubject = selectedSubjectId == "ALL" || s.subjectId == selectedSubjectId
             val matchTeacher = selectedTeacherId == "ANY" || s.teacherId == selectedTeacherId
             val matchGrade = selectedChild == null || s.gradeId == selectedChild.gradeId
             val hasSeat = s.bookedCount < s.maxQuota
-            matchType && matchSubject && matchTeacher && matchGrade && hasSeat
+            matchMode && matchType && matchSubject && matchTeacher && matchGrade && hasSeat
         }
     }
 
@@ -192,7 +202,25 @@ fun ParentLiveClassTab(
                                     }
                                 }
 
-                                Text("2. Jenis Kelas", style = MaterialTheme.typography.labelLarge)
+                                Text("2. Mode Belajar", style = MaterialTheme.typography.labelLarge)
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(
+                                        listOf(
+                                            "ALL" to "Semua Mode",
+                                            "ONLINE" to "Online (Zoom/Meet)",
+                                            "OFFLINE" to "Tatap Muka (Offline)"
+                                        )
+                                    ) { (mode, label) ->
+                                        FilterChip(
+                                            selected = selectedDeliveryMode == mode,
+                                            onClick = { selectedDeliveryMode = mode },
+                                            label = { Text(label) },
+                                            modifier = Modifier.testTag("filter_mode_${mode.lowercase()}")
+                                        )
+                                    }
+                                }
+
+                                Text("3. Jenis Kelas", style = MaterialTheme.typography.labelLarge)
                                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     item {
                                         FilterChip(
@@ -277,6 +305,9 @@ fun ParentLiveClassTab(
                         items(filteredSessions, key = { it.id }) { session ->
                             val seatsLeft = (session.maxQuota - session.bookedCount).coerceAtLeast(0)
                             val typeLabel = IcourseDomainRules.classTypeLabels[session.classTypeId] ?: session.classTypeId
+                            val isOffline = session.deliveryMode == "OFFLINE"
+                            val matchedTeacher = uiState.teachers.firstOrNull { it.id == session.teacherId }
+
                             Card(
                                 shape = RoundedCornerShape(20.dp),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -293,19 +324,31 @@ fun ParentLiveClassTab(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Surface(
-                                            shape = RoundedCornerShape(99.dp),
-                                            color = SkyBlueContainer
-                                        ) {
-                                            Text(
-                                                text = typeLabel,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = SkyBluePrimary,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                            )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Surface(
+                                                shape = RoundedCornerShape(99.dp),
+                                                color = if (isOffline) LeafGreenContainer else SkyBlueContainer
+                                            ) {
+                                                Text(
+                                                    text = if (isOffline) "Tatap Muka (Offline)" else "Online",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (isOffline) LeafGreenSuccess else SkyBluePrimary,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                                )
+                                            }
+                                            Surface(
+                                                shape = RoundedCornerShape(99.dp),
+                                                color = MaterialTheme.colorScheme.surfaceVariant
+                                            ) {
+                                                Text(
+                                                    text = typeLabel,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                                )
+                                            }
                                         }
                                         Text(
-                                            text = "Sisa kuota: $seatsLeft/${session.maxQuota}",
+                                            text = "Sisa: $seatsLeft/${session.maxQuota}",
                                             style = MaterialTheme.typography.labelMedium,
                                             color = if (seatsLeft <= 1) CoralOrangeSecondary else LeafGreenSuccess
                                         )
@@ -320,6 +363,80 @@ fun ParentLiveClassTab(
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = SkyBluePrimary, modifier = Modifier.size(16.dp))
                                         Text(formatEpochInTimezone(session.startEpochMs, tz), style = MaterialTheme.typography.bodySmall)
+                                    }
+
+                                    if (isOffline && (session.locationName.isNotBlank() || session.locationAddress.isNotBlank())) {
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = LeafGreenContainer.copy(alpha = 0.45f),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(10.dp),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    Icon(
+                                                        Icons.Rounded.LocationOn,
+                                                        contentDescription = stringResource(R.string.cd_map_location),
+                                                        tint = LeafGreenSuccess,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                    Text(
+                                                        text = session.locationName.ifBlank { "Lokasi Tatap Muka iCourse" },
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        color = LeafGreenSuccess
+                                                    )
+                                                }
+                                                if (session.locationAddress.isNotBlank()) {
+                                                    Text(session.locationAddress, style = MaterialTheme.typography.bodySmall)
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    if ((matchedTeacher?.phoneNumber?.isNotBlank() == true) || (isOffline && session.mapUrl.isNotBlank())) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            if (matchedTeacher != null && matchedTeacher.phoneNumber.isNotBlank()) {
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        val url = SupportContactHelper.buildDirectWhatsAppUri(
+                                                            matchedTeacher.phoneNumber,
+                                                            "Halo Kak ${session.teacherName}, saya Orang Tua dari ${selectedChild.nickname} ingin bertanya tentang kelas ${session.title} di iCourse."
+                                                        )
+                                                        runCatching {
+                                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                                        }
+                                                    },
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .heightIn(min = 48.dp)
+                                                ) {
+                                                    Icon(Icons.Rounded.Chat, contentDescription = stringResource(R.string.cd_whatsapp_contact), modifier = Modifier.size(16.dp))
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text("Chat Guru")
+                                                }
+                                            }
+                                            if (isOffline && session.mapUrl.isNotBlank()) {
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        runCatching {
+                                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(session.mapUrl)))
+                                                        }
+                                                    },
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .heightIn(min = 48.dp)
+                                                ) {
+                                                    Icon(Icons.Rounded.Map, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text("Buka Peta")
+                                                }
+                                            }
+                                        }
                                     }
 
                                     Row(
@@ -346,7 +463,9 @@ fun ParentLiveClassTab(
                                                 )
                                             },
                                             enabled = !uiState.isBusy,
-                                            modifier = Modifier.testTag("hold_session_${session.id}")
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("hold_session_${session.id}")
                                         ) {
                                             Text("Tahan Slot 15 Menit")
                                         }
@@ -466,24 +585,64 @@ fun ParentLiveClassTab(
                                 }
 
                                 if (booking.status == "CONFIRMED" || booking.status == "COMPLETED") {
-                                    // Meeting Link & Reminders
-                                    Button(
-                                        onClick = {
-                                            runCatching {
-                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(booking.meetingUrl)))
-                                            }.onFailure {
-                                                viewModel.showMessage("Tautan kelas: ${booking.meetingUrl}")
+                                    if (booking.deliveryMode == "OFFLINE") {
+                                        Surface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = LeafGreenContainer.copy(alpha = 0.5f),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(12.dp),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Text(
+                                                    text = "Kelas Tatap Muka: ${booking.locationName.ifBlank { "Lokasi iCourse" }}",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = LeafGreenSuccess
+                                                )
+                                                if (booking.locationAddress.isNotBlank()) {
+                                                    Text(booking.locationAddress, style = MaterialTheme.typography.bodySmall)
+                                                }
+                                                if (booking.mapUrl.isNotBlank()) {
+                                                    OutlinedButton(
+                                                        onClick = {
+                                                            runCatching {
+                                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(booking.mapUrl)))
+                                                            }
+                                                        },
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .heightIn(min = 48.dp)
+                                                            .testTag("open_map_${booking.id}")
+                                                    ) {
+                                                        Icon(Icons.Rounded.Map, contentDescription = null)
+                                                        Spacer(modifier = Modifier.width(6.dp))
+                                                        Text("Buka Lokasi di Peta")
+                                                    }
+                                                }
                                             }
-                                        },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("join_meeting_${booking.id}")
-                                    ) {
-                                        Icon(Icons.Rounded.VideoCall, contentDescription = null)
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text("Buka ${if (booking.meetingProvider == "ZOOM") "Zoom" else "Google Meet"}")
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        }
+                                    } else {
+                                        // Meeting Link & Reminders for Online Class
+                                        Button(
+                                            onClick = {
+                                                runCatching {
+                                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(booking.meetingUrl)))
+                                                }.onFailure {
+                                                    viewModel.showMessage("Tautan kelas: ${booking.meetingUrl}")
+                                                }
+                                            },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 48.dp)
+                                                .testTag("join_meeting_${booking.id}")
+                                        ) {
+                                            Icon(Icons.Rounded.VideoCall, contentDescription = null)
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text("Buka ${if (booking.meetingProvider == "ZOOM") "Zoom" else "Google Meet"}")
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        }
                                     }
 
                                     Row(

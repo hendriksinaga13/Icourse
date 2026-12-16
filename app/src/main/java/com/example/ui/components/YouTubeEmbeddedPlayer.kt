@@ -11,6 +11,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,14 +20,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -79,6 +84,7 @@ fun YouTubeEmbeddedPlayer(
     var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
     var playerErrorCode by remember { mutableStateOf<Int?>(null) }
     var reloadCounter by remember { mutableIntStateOf(0) }
+    var isPlayerReady by remember(youtubeVideoId, reloadCounter) { mutableStateOf(false) }
     var isCompletedLocally by remember(youtubeVideoId, videoCompleted) { mutableStateOf(videoCompleted) }
     var lastReportedSec by remember(youtubeVideoId) { mutableIntStateOf(0) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
@@ -121,11 +127,12 @@ fun YouTubeEmbeddedPlayer(
             @JavascriptInterface
             fun onPlayerReady() {
                 playerErrorCode = null
+                isPlayerReady = true
             }
         }
     }
 
-    LaunchedEffect(webViewRef, playbackSpeed) {
+    LaunchedEffect(webViewRef, playbackSpeed, isPlayerReady) {
         webViewRef?.evaluateJavascript(
             "if (window.setIcourseYtRate) window.setIcourseYtRate($playbackSpeed);",
             null
@@ -275,29 +282,79 @@ fun YouTubeEmbeddedPlayer(
             }
         }
 
+        // Seek -10s / +10s controls
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Speed,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
-                )
-                listOf(0.75f to "0.75x", 1.0f to "1x", 1.25f to "1.25x", 1.5f to "1.5x").forEach { (speed, label) ->
-                    FilterChip(
-                        selected = playbackSpeed == speed,
-                        onClick = { playbackSpeed = speed },
-                        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
-                        modifier = Modifier.testTag("youtube_speed_$label")
+            OutlinedButton(
+                onClick = {
+                    webViewRef?.evaluateJavascript(
+                        "if (window.seekIcourseYt) window.seekIcourseYt(-10);",
+                        null
                     )
-                }
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .testTag("youtube_seek_back_10")
+            ) {
+                Icon(Icons.Rounded.Replay10, contentDescription = "Mundur 10 detik", modifier = Modifier.size(20.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("-10 Detik")
+            }
+            OutlinedButton(
+                onClick = {
+                    webViewRef?.evaluateJavascript(
+                        "if (window.seekIcourseYt) window.seekIcourseYt(10);",
+                        null
+                    )
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .testTag("youtube_seek_forward_10")
+            ) {
+                Icon(Icons.Rounded.Forward10, contentDescription = "Maju 10 detik", modifier = Modifier.size(20.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("+10 Detik")
+            }
+        }
+
+        // Playback speed selector 0.5x - 2x
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Speed,
+                contentDescription = "Kecepatan putar video",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+            listOf(
+                0.5f to "0.5x",
+                0.75f to "0.75x",
+                1.0f to "1x",
+                1.25f to "1.25x",
+                1.5f to "1.5x",
+                2.0f to "2x"
+            ).forEach { (speed, label) ->
+                FilterChip(
+                    selected = playbackSpeed == speed,
+                    onClick = {
+                        playbackSpeed = speed
+                        webViewRef?.evaluateJavascript(
+                            "if (window.setIcourseYtRate) window.setIcourseYtRate($speed);",
+                            null
+                        )
+                    },
+                    label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                    modifier = Modifier.testTag("youtube_speed_$label")
+                )
             }
         }
 
@@ -309,6 +366,7 @@ fun YouTubeEmbeddedPlayer(
             },
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 48.dp)
                 .testTag("youtube_open_external_button")
         ) {
             Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -362,6 +420,16 @@ private fun buildYouTubeIframeHtml(videoId: String): String {
           <script>
             var ytPlayer = null;
             var pollTimer = null;
+            var pendingRate = 1.0;
+
+            function applyPendingRate() {
+              if (ytPlayer && ytPlayer.setPlaybackRate) {
+                try {
+                  ytPlayer.setPlaybackRate(Number(pendingRate) || 1.0);
+                } catch (err) {}
+              }
+            }
+
             function onYouTubeIframeAPIReady() {
               ytPlayer = new YT.Player('player', {
                 width: '100%',
@@ -375,10 +443,12 @@ private fun buildYouTubeIframeHtml(videoId: String): String {
                 },
                 events: {
                   onReady: function() {
+                    applyPendingRate();
                     if (window.IcourseYtBridge) window.IcourseYtBridge.onPlayerReady();
                   },
                   onStateChange: function(e) {
                     if (e.data === YT.PlayerState.PLAYING) {
+                      applyPendingRate();
                       if (!pollTimer) {
                         pollTimer = setInterval(function() {
                           if (ytPlayer && ytPlayer.getCurrentTime && ytPlayer.getDuration && window.IcourseYtBridge) {
@@ -405,7 +475,17 @@ private fun buildYouTubeIframeHtml(videoId: String): String {
               if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo();
             };
             window.setIcourseYtRate = function(rate) {
-              if (ytPlayer && ytPlayer.setPlaybackRate) ytPlayer.setPlaybackRate(rate);
+              pendingRate = Number(rate) || 1.0;
+              applyPendingRate();
+            };
+            window.seekIcourseYt = function(deltaSec) {
+              if (ytPlayer && ytPlayer.getCurrentTime && ytPlayer.seekTo) {
+                var cur = Number(ytPlayer.getCurrentTime() || 0);
+                var dur = Number((ytPlayer.getDuration && ytPlayer.getDuration()) || 0);
+                var next = Math.max(0, cur + Number(deltaSec || 0));
+                if (dur > 0) next = Math.min(dur, next);
+                ytPlayer.seekTo(next, true);
+              }
             };
           </script>
         </body>
