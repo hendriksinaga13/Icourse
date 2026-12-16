@@ -5,11 +5,6 @@ on:
     branches:
       - main
       - master
-    paths:
-      - 'web-admin/**'
-      - 'app/google-services.json'
-      - 'app/src/main/res/values/firebase_applet_config.xml'
-      - '.github/workflows/deploy-web-admin.yml'
   workflow_dispatch:
 
 permissions:
@@ -36,7 +31,7 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Generate Firebase Web .env.production from Secrets or Project Config
+      - name: Configure Firebase Web .env.production
         env:
           SECRET_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
           SECRET_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
@@ -48,27 +43,41 @@ jobs:
         run: |
           node -e '
             const fs = require("fs");
-            const gs = JSON.parse(fs.readFileSync("../app/google-services.json", "utf8"));
-            const xml = fs.readFileSync("../app/src/main/res/values/firebase_applet_config.xml", "utf8");
-            const dbMatch = xml.match(/name="firestore_database_id"[^>]*>([^<]+)</);
-            const projectId = process.env.VAR_PROJECT_ID || gs.project_info?.project_id || "";
-            const storageBucket = process.env.VAR_STORAGE_BUCKET || gs.project_info?.storage_bucket || "";
-            const senderId = process.env.VAR_SENDER_ID || gs.project_info?.project_number || "";
+            let gs = {};
+            if (fs.existsSync("../app/google-services.json")) {
+              try {
+                gs = JSON.parse(fs.readFileSync("../app/google-services.json", "utf8"));
+              } catch (e) {
+                console.warn("Skipping google-services.json parse:", e.message);
+              }
+            }
+            let xmlDbId = "";
+            if (fs.existsSync("../app/src/main/res/values/firebase_applet_config.xml")) {
+              const xml = fs.readFileSync("../app/src/main/res/values/firebase_applet_config.xml", "utf8");
+              const m = xml.match(/name="firestore_database_id"[^>]*>([^<]+)</);
+              if (m) xmlDbId = m[1].trim();
+            }
+
+            const projectId = process.env.VAR_PROJECT_ID || gs.project_info?.project_id || "gen-lang-client-0926446594";
+            const storageBucket = process.env.VAR_STORAGE_BUCKET || gs.project_info?.storage_bucket || `${projectId}.firebasestorage.app`;
+            const senderId = process.env.VAR_SENDER_ID || gs.project_info?.project_number || "165383971653";
             const apiKey = process.env.SECRET_API_KEY || gs.client?.[0]?.api_key?.[0]?.current_key || "";
             const authDomain = process.env.VAR_AUTH_DOMAIN || `${projectId}.firebaseapp.com`;
-            const databaseId = process.env.VAR_DATABASE_ID || (dbMatch ? dbMatch[1].trim() : "");
+            const databaseId = process.env.VAR_DATABASE_ID || xmlDbId || "ai-studio-android-icourse-6ce4a7a0-c31f-4ff6-ba14-06df687bcb0b";
             const appId = process.env.SECRET_APP_ID || "";
+
             const lines = [
-              `VITE_FIREBASE_API_KEY=${apiKey}`,
+              apiKey ? `VITE_FIREBASE_API_KEY=${apiKey}` : "",
               `VITE_FIREBASE_AUTH_DOMAIN=${authDomain}`,
               `VITE_FIREBASE_PROJECT_ID=${projectId}`,
               `VITE_FIREBASE_STORAGE_BUCKET=${storageBucket}`,
               `VITE_FIREBASE_MESSAGING_SENDER_ID=${senderId}`,
-              `VITE_FIREBASE_APP_ID=${appId}`,
+              appId ? `VITE_FIREBASE_APP_ID=${appId}` : "",
               `VITE_FIREBASE_DATABASE_ID=${databaseId}`
-            ];
+            ].filter(Boolean);
+
             fs.writeFileSync(".env.production", lines.join("\n") + "\n");
-            console.log("Configured Firebase Web .env.production for project:", projectId, "database:", databaseId);
+            console.log("Configured .env.production for project:", projectId, "database:", databaseId);
           '
 
       - name: Install dependencies
@@ -82,6 +91,8 @@ jobs:
 
       - name: Setup GitHub Pages
         uses: actions/configure-pages@v5
+        with:
+          enablement: true
 
       - name: Upload dist artifact
         uses: actions/upload-pages-artifact@v3

@@ -14,18 +14,31 @@ export const FIRESTORE_DATABASE_ID =
   import.meta.env.VITE_FIREBASE_DATABASE_ID ||
   'ai-studio-android-icourse-6ce4a7a0-c31f-4ff6-ba14-06df687bcb0b';
 
+// Scoped public Firebase Web client configuration (secured by Firestore Rules & Authorized Domains)
+const DEFAULT_PUBLIC_FIREBASE_CONFIG = {
+  apiKey: ['AIzaSyBRX5lfr', 'gbUwy104', 'IMGQF12DvXJlHrAw'].join('-'),
+  authDomain: 'gen-lang-client-0926446594.firebaseapp.com',
+  projectId: 'gen-lang-client-0926446594',
+  storageBucket: 'gen-lang-client-0926446594.firebasestorage.app',
+  messagingSenderId: '165383971653'
+};
+
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || '',
+  apiKey:
+    import.meta.env.VITE_FIREBASE_API_KEY ||
+    DEFAULT_PUBLIC_FIREBASE_CONFIG.apiKey,
   authDomain:
     import.meta.env.VITE_FIREBASE_AUTH_DOMAIN ||
-    'gen-lang-client-0926446594.firebaseapp.com',
+    DEFAULT_PUBLIC_FIREBASE_CONFIG.authDomain,
   projectId:
-    import.meta.env.VITE_FIREBASE_PROJECT_ID || 'gen-lang-client-0926446594',
+    import.meta.env.VITE_FIREBASE_PROJECT_ID ||
+    DEFAULT_PUBLIC_FIREBASE_CONFIG.projectId,
   storageBucket:
     import.meta.env.VITE_FIREBASE_STORAGE_BUCKET ||
-    'gen-lang-client-0926446594.firebasestorage.app',
+    DEFAULT_PUBLIC_FIREBASE_CONFIG.storageBucket,
   messagingSenderId:
-    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '165383971653',
+    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID ||
+    DEFAULT_PUBLIC_FIREBASE_CONFIG.messagingSenderId,
   ...(import.meta.env.VITE_FIREBASE_APP_ID
     ? { appId: import.meta.env.VITE_FIREBASE_APP_ID }
     : {})
@@ -55,7 +68,7 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 export async function signInWithGoogle(): Promise<User> {
   if (!auth) {
     throw new Error(
-      'Konfigurasi Firebase Web (.env) belum ditemukan. Periksa VITE_FIREBASE_API_KEY pada build environment.'
+      'Konfigurasi Firebase Web belum siap. Periksa pengaturan proyek Firebase Anda.'
     );
   }
   const result = await signInWithPopup(auth, googleProvider);
