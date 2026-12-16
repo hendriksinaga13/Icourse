@@ -108,7 +108,7 @@ export default function App() {
       <div className="auth-center">
         <div className="auth-card">
           <img
-            src="/logo-horizontal.png"
+            src="./logo-horizontal.png"
             alt="iCourse Ika Course"
             style={{ height: 48, width: 'auto', margin: '0 auto 14px', display: 'block' }}
           />
@@ -128,7 +128,7 @@ export default function App() {
       <div className="auth-center">
         <div className="auth-card">
           <img
-            src="/loading.gif"
+            src="./loading.gif"
             alt="Memuat iCourse"
             style={{ width: 64, height: 64, margin: '0 auto 12px', display: 'block' }}
           />
@@ -143,7 +143,7 @@ export default function App() {
       <div className="auth-center">
         <div className="auth-card">
           <img
-            src="/logo-horizontal.png"
+            src="./logo-horizontal.png"
             alt="iCourse Ika Course"
             style={{ height: 54, width: 'auto', margin: '0 auto 16px', display: 'block' }}
           />
@@ -168,7 +168,7 @@ export default function App() {
       <header className="topbar">
         <div className="brand">
           <img
-            src="/logo-horizontal.png"
+            src="./logo-horizontal.png"
             alt="iCourse Ika Course"
             style={{ height: 38, width: 'auto', display: 'block' }}
           />
@@ -206,7 +206,7 @@ export default function App() {
       <main className="container">
         {role === 'loading' && (
           <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-            <img src="/loading.gif" alt="Memuat" style={{ width: 42, height: 42 }} />
+            <img src="./loading.gif" alt="Memuat" style={{ width: 42, height: 42 }} />
             <span>Memeriksa hak akses Admin / Guru...</span>
           </div>
         )}
