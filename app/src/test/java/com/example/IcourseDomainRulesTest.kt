@@ -5,9 +5,11 @@ import com.example.data.legal.SupportContactHelper
 import com.example.data.remote.BookingDoc
 import com.example.data.remote.ChapterProgressDoc
 import com.example.data.remote.IcourseDomainRules
+import com.example.data.remote.VideoUrlHelper
 import com.example.data.remote.VoucherDoc
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -93,5 +95,35 @@ class IcourseDomainRulesTest {
         )
         assertTrue(uri.startsWith("https://wa.me/${LegalDocumentsContent.CS_WHATSAPP_NUMBER}?text="))
         assertTrue(uri.contains("iCourse"))
+    }
+
+    @Test
+    fun extractYouTubeVideoId_parsesAllYouTubeFormatsAndIgnoresBunnyMp4() {
+        assertEquals(
+            "dQw4w9WgXcQ",
+            VideoUrlHelper.extractYouTubeVideoId("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=12s")
+        )
+        assertEquals(
+            "dQw4w9WgXcQ",
+            VideoUrlHelper.extractYouTubeVideoId("https://youtu.be/dQw4w9WgXcQ?si=abc123")
+        )
+        assertEquals(
+            "dQw4w9WgXcQ",
+            VideoUrlHelper.extractYouTubeVideoId("https://www.youtube.com/shorts/dQw4w9WgXcQ")
+        )
+        assertEquals(
+            "dQw4w9WgXcQ",
+            VideoUrlHelper.extractYouTubeVideoId("https://www.youtube.com/embed/dQw4w9WgXcQ")
+        )
+        assertEquals(
+            "dQw4w9WgXcQ",
+            VideoUrlHelper.extractYouTubeVideoId("https://www.youtube.com/live/dQw4w9WgXcQ?feature=share")
+        )
+        assertNull(
+            VideoUrlHelper.extractYouTubeVideoId("https://vz-demo.b-cdn.net/abc/playlist.m3u8")
+        )
+        assertNull(
+            VideoUrlHelper.extractYouTubeVideoId("https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4")
+        )
     }
 }

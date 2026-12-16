@@ -22,6 +22,7 @@ import {
   Users
 } from 'lucide-react';
 import { seedInitialIcourseCatalog } from '../seedCurriculum';
+import { detectVideoSourceLabel, extractYouTubeVideoId } from '../videoUrl';
 import {
   formatIdr,
   type ChapterDoc,
@@ -152,7 +153,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ db }) => {
   const handleSaveChapter = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!chVideoUrl.trim().startsWith('https://')) {
-      notify('error', 'URL video wajib diawali https:// (misal link Bunny Stream HLS .m3u8 atau MP4).');
+      notify('error', 'URL video wajib diawali https:// (mendukung YouTube, Bunny Stream HLS .m3u8, atau MP4).');
       return;
     }
     setBusy(true);
@@ -372,7 +373,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ db }) => {
             <form className="card" onSubmit={handleSaveChapter}>
               <h3>{editingChapterId ? 'Edit Bab & Video Tutorial' : 'Tambah Bab & Video Tutorial'}</h3>
               <p className="muted">
-                Tempel URL streaming <strong>Bunny Stream HLS (.m3u8)</strong> atau <strong>HTTPS MP4</strong>. Video akan langsung bisa diputar siswa di Android menggunakan Media3 ExoPlayer.
+                Tempel link video <strong>YouTube</strong> (<code>youtube.com/watch?v=...</code>, <code>youtu.be/...</code>, atau Shorts), <strong>Bunny Stream HLS (.m3u8)</strong>, atau <strong>MP4 HTTPS</strong>. Video langsung diputar siswa di Android.
               </p>
 
               <div className="grid-2">
@@ -428,17 +429,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ db }) => {
               </div>
 
               <div className="field">
-                <label>URL Video Tutorial (Bunny Stream HLS .m3u8 atau MP4 HTTPS)</label>
+                <label>URL Video Tutorial (YouTube, Bunny Stream HLS .m3u8, atau MP4 HTTPS)</label>
                 <input
                   type="url"
                   value={chVideoUrl}
                   onChange={(e) => setChVideoUrl(e.target.value)}
-                  placeholder="https://vz-xxxx.b-cdn.net/<video-id>/playlist.m3u8 atau https://.../video.mp4"
+                  placeholder="https://www.youtube.com/watch?v=... atau https://vz-xxxx.b-cdn.net/.../playlist.m3u8"
                   required
                 />
-                {chVideoUrl.startsWith('https://') && chVideoUrl.endsWith('.mp4') && (
-                  <video className="video-preview" src={chVideoUrl} controls />
-                )}
+                {(() => {
+                  const ytId = extractYouTubeVideoId(chVideoUrl);
+                  if (ytId) {
+                    return (
+                      <iframe
+                        className="video-preview-frame"
+                        src={`https://www.youtube.com/embed/${ytId}?rel=0`}
+                        title="Pratinjau Video YouTube"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowFullScreen
+                      />
+                    );
+                  }
+                  if (chVideoUrl.startsWith('https://') && chVideoUrl.toLowerCase().includes('.mp4')) {
+                    return <video className="video-preview" src={chVideoUrl} controls />;
+                  }
+                  return null;
+                })()}
               </div>
 
               <div className="field">
@@ -540,6 +556,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ db }) => {
                   <div className="row-gap">
                     <span className="pill pill-blue">{ch.gradeId}</span>
                     <span className="pill pill-coral">{ch.subjectId}</span>
+                    <span className="pill pill-blue">{detectVideoSourceLabel(ch.videoUrl)}</span>
                     <span className={`pill ${ch.published ? 'pill-green' : 'pill-gold'}`}>
                       {ch.published ? 'Terbit' : 'Draft'}
                     </span>

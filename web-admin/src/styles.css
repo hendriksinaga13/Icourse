@@ -309,6 +309,15 @@ textarea {
   margin-top: 8px;
 }
 
+.video-preview-frame {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: none;
+  border-radius: 12px;
+  background: #0d1726;
+  margin-top: 8px;
+}
+
 .row-between {
   display: flex;
   justify-content: space-between;

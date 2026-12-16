@@ -57,13 +57,43 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import com.example.data.remote.VideoUrlHelper
 import com.example.ui.theme.LeafGreenContainer
 import com.example.ui.theme.LeafGreenSuccess
 import kotlinx.coroutines.delay
 
-@OptIn(UnstableApi::class)
 @Composable
 fun BunnyVideoPlayer(
+    videoUrl: String,
+    videoCompleted: Boolean,
+    onProgressUpdate: (watchedSec: Int, completed: Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val youtubeVideoId = remember(videoUrl) {
+        VideoUrlHelper.extractYouTubeVideoId(videoUrl)
+    }
+
+    if (youtubeVideoId != null) {
+        YouTubeEmbeddedPlayer(
+            youtubeVideoId = youtubeVideoId,
+            originalUrl = videoUrl.trim(),
+            videoCompleted = videoCompleted,
+            onProgressUpdate = onProgressUpdate,
+            modifier = modifier
+        )
+    } else {
+        ExoVideoPlayerContent(
+            videoUrl = videoUrl,
+            videoCompleted = videoCompleted,
+            onProgressUpdate = onProgressUpdate,
+            modifier = modifier
+        )
+    }
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun ExoVideoPlayerContent(
     videoUrl: String,
     videoCompleted: Boolean,
     onProgressUpdate: (watchedSec: Int, completed: Boolean) -> Unit,
