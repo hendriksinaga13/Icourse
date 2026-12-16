@@ -8,7 +8,7 @@ Portal web berbasis **React + TypeScript + Vite + Firebase Web SDK** yang terhub
 
 ## Build & Deploy Otomatis di GitHub (GitHub Pages)
 Repositori sudah dilengkapi workflow `.github/workflows/deploy-web-admin.yml` yang otomatis mengonfigurasi `.env.production` Firebase Web dari `app/google-services.json` dan `app/src/main/res/values/firebase_applet_config.xml` (atau dari GitHub Repository Secrets `VITE_FIREBASE_API_KEY` & `VITE_FIREBASE_APP_ID` jika Anda mengisinya secara manual):
-1. Push proyek ini ke GitHub melalui tombol **GitHub** di AI Studio.
+1. Push proyek ini ke repositori GitHub Anda.
 2. Di repositori GitHub Anda, buka **Settings → Pages → Source**, lalu pilih **GitHub Actions**.
 3. Setiap push ke `main`/`master` (atau klik **Run workflow** di tab **Actions**), GitHub otomatis mem-build `web-admin/` dan menayangkannya di GitHub Pages.
 4. Tambahkan domain GitHub Pages Anda (misal `username.github.io`) ke **Firebase Console → Authentication → Settings → Authorized domains** agar Login Google berjalan lancar.
