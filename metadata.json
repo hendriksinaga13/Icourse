@@ -1,6 +1,6 @@
 {
-  "name": "icourse",
-  "description": "MVP aplikasi bimbel online berbahasa Indonesia ramah anak untuk TK–SMA (Tahap 1: SD Kelas 4–6).",
+  "name": "iCourse",
+  "description": "Aplikasi bimbel online iCourse (Ika Course) ramah anak untuk TK–SMA (SD Kelas 4–6) dengan Firebase Firestore, Login Google, video Bunny Stream, dan Portal Web Admin & Guru.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

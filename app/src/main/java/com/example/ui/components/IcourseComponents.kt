@@ -1,8 +1,6 @@
 package com.example.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,25 +10,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.ChildCare
 import androidx.compose.material.icons.rounded.Explore
-import androidx.compose.material.icons.rounded.FamilyRestroom
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -42,7 +33,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,7 +51,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.data.local.UserRole
+import com.example.data.legal.LegalDocumentTab
+import com.example.data.remote.BadgeMilestone
 import com.example.ui.theme.CoralOrangeContainer
 import com.example.ui.theme.CoralOrangeSecondary
 import com.example.ui.theme.DangerRed
@@ -70,7 +61,11 @@ import com.example.ui.theme.LeafGreenSuccess
 import com.example.ui.theme.SkyBlueContainer
 import com.example.ui.theme.SkyBluePrimary
 import com.example.ui.theme.SunnyGoldContainer
-import com.example.ui.theme.SunnyGoldTertiary
+import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 
 data class AvatarOption(
     val key: String,
@@ -160,116 +155,9 @@ fun StudyLimitProgressBar(
 }
 
 @Composable
-fun RoleSwitcherButton(
-    activeRole: UserRole,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val (label, icon) = when (activeRole) {
-        UserRole.PARENT -> "Orang Tua" to Icons.Rounded.FamilyRestroom
-        UserRole.STUDENT -> "Siswa" to Icons.Rounded.ChildCare
-        UserRole.TEACHER -> "Guru" to Icons.Rounded.School
-        UserRole.ADMIN -> "Admin" to Icons.Rounded.AdminPanelSettings
-    }
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(99.dp),
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        modifier = modifier.testTag("role_switcher_button")
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = stringResource(R.string.cd_switch_role),
-                modifier = Modifier.size(18.dp)
-            )
-            Text(text = label, style = MaterialTheme.typography.labelLarge)
-            Icon(
-                imageVector = Icons.Rounded.SwapHoriz,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp)
-            )
-        }
-    }
-}
-
-@Composable
-fun RoleSwitcherDialog(
-    currentRole: UserRole,
-    onSelectRole: (UserRole) -> Unit,
-    onDismiss: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = "Pengalih Peran Demo",
-                style = MaterialTheme.typography.titleLarge
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = "Uji seluruh pengalaman 4 peran icourse dengan data contoh. Keluar dari Mode Siswa memerlukan PIN Orang Tua.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                val roles = listOf(
-                    Triple(UserRole.PARENT, "Orang Tua", "Akun, profil anak, persetujuan UU PDP, batas waktu"),
-                    Triple(UserRole.STUDENT, "Mode Siswa", "Tampilan ramah anak, tombol besar, pantau batas waktu"),
-                    Triple(UserRole.TEACHER, "Panel Guru", "Status verifikasi, jadwal mengajar & rekap honor"),
-                    Triple(UserRole.ADMIN, "Panel Admin", "Kelola jenjang TK–SMA, verifikasi guru & laporan")
-                )
-                roles.forEach { (role, title, desc) ->
-                    val selected = role == currentRole
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable { onSelectRole(role) }
-                            .testTag("select_role_${role.name.lowercase()}"),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.surfaceVariant
-                        ),
-                        border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = desc,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Tutup")
-            }
-        }
-    )
-}
-
-@Composable
 fun ParentPinDialog(
     title: String = "Verifikasi PIN Orang Tua",
-    subtitle: String = "Masukkan 4 digit PIN Orang Tua (PIN demo awal: 1234) untuk melanjutkan.",
+    subtitle: String = "Masukkan 4 digit PIN Orang Tua Anda untuk melanjutkan.",
     errorMessage: String?,
     onConfirmPin: (String) -> Unit,
     onDismiss: () -> Unit
@@ -331,7 +219,7 @@ fun ParentPinDialog(
 
 @Composable
 fun PdpLegalDocumentDialog(
-    initialTab: com.example.data.legal.LegalDocumentTab = com.example.data.legal.LegalDocumentTab.SUMMARY,
+    initialTab: LegalDocumentTab = LegalDocumentTab.SUMMARY,
     onDismiss: () -> Unit
 ) {
     com.example.ui.screens.LegalDocumentsFullDialog(
@@ -364,17 +252,8 @@ fun MetricPill(
     }
 }
 
-interface VideoStreamResolver {
-    fun resolveHlsUrl(videoStreamId: String): String
-}
-
-object DefaultBunnyStreamResolver : VideoStreamResolver {
-    override fun resolveHlsUrl(videoStreamId: String): String =
-        "https://vz-icourse-cdn.b-cdn.net/$videoStreamId/playlist.m3u8"
-}
-
 fun formatRupiahIdr(amount: Int): String {
-    val nf = java.text.NumberFormat.getCurrencyInstance(java.util.Locale("id", "ID"))
+    val nf = NumberFormat.getCurrencyInstance(Locale("id", "ID"))
     nf.maximumFractionDigits = 0
     return nf.format(amount)
 }
@@ -402,9 +281,9 @@ fun formatEpochInTimezone(epochMs: Long, tzCode: String): String {
         "WIT" -> "GMT+09:00"
         else -> "GMT+07:00"
     }
-    val formatter = java.text.SimpleDateFormat("EEE, dd MMM yyyy • HH:mm", java.util.Locale("id", "ID"))
-    formatter.timeZone = java.util.TimeZone.getTimeZone(gmtId)
-    return "${formatter.format(java.util.Date(epochMs))} $normalized"
+    val formatter = SimpleDateFormat("EEE, dd MMM yyyy • HH:mm", Locale("id", "ID"))
+    formatter.timeZone = TimeZone.getTimeZone(gmtId)
+    return "${formatter.format(Date(epochMs))} $normalized"
 }
 
 fun badgeVisualForKey(iconKey: String): Triple<ImageVector, Color, Color> = when (iconKey) {
@@ -418,7 +297,7 @@ fun badgeVisualForKey(iconKey: String): Triple<ImageVector, Color, Color> = when
 
 @Composable
 fun BadgeUnlockedDialog(
-    badges: List<com.example.data.local.BadgeDefinitionEntity>,
+    badges: List<BadgeMilestone>,
     onDismiss: () -> Unit
 ) {
     if (badges.isEmpty()) return

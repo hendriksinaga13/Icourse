@@ -1,6 +1,5 @@
 package com.example.data.legal
 
-import com.example.data.local.UserRole
 import java.net.URLEncoder
 
 enum class LegalDocumentTab {
@@ -31,15 +30,15 @@ data class SupportTopic(
 )
 
 object LegalDocumentsContent {
-    const val COMPANY_NAME = "PT icourse Edukasi Nusantara"
-    const val BRAND_NAME = "icourse"
-    const val DPO_EMAIL = "privasi@icourse.id"
-    const val SUPPORT_EMAIL = "bantuan@icourse.id"
+    const val COMPANY_NAME = "PT Ika Course Edukasi Nusantara"
+    const val BRAND_NAME = "iCourse (Ika Course)"
+    const val DPO_EMAIL = "privasi@ikacourse.id"
+    const val SUPPORT_EMAIL = "bantuan@ikacourse.id"
     const val CS_WHATSAPP_NUMBER = "6281122009900"
     const val CS_WHATSAPP_DISPLAY = "+62 811-2200-9900"
     const val CS_OPERATING_HOURS = "Senin–Minggu, 07.00–21.00 WIB"
-    const val TERMS_VERSION = "ToS-v1.1-2026"
-    const val PRIVACY_VERSION = "UU-PDP-v1.1-2026"
+    const val TERMS_VERSION = "ToS-v2.0-2026"
+    const val PRIVACY_VERSION = "UU-PDP-v2.0-2026"
     const val EFFECTIVE_DATE_LABEL = "16 Desember 2026"
 
     val supportTopics: List<SupportTopic> = listOf(
@@ -346,7 +345,7 @@ object SupportContactHelper {
     fun buildWhatsAppSupportUri(
         topic: SupportTopic,
         userName: String,
-        userRole: UserRole,
+        roleLabel: String = "Orang Tua",
         timezone: String,
         referenceCode: String? = null,
         extraDetail: String? = null
@@ -354,7 +353,7 @@ object SupportContactHelper {
         val builder = StringBuilder()
         builder.append("Halo CS ${LegalDocumentsContent.BRAND_NAME}, saya butuh bantuan.\n")
         builder.append("• Topik: ${topic.label}\n")
-        builder.append("• Nama: ${userName.ifBlank { "Pengguna icourse" }} (${userRole.name})\n")
+        builder.append("• Nama: ${userName.ifBlank { "Orang Tua iCourse" }} ($roleLabel)\n")
         builder.append("• Zona Waktu: ${timezone.ifBlank { "WIB" }}\n")
         if (!referenceCode.isNullOrBlank()) {
             builder.append("• Kode Tiket / Referensi: ${referenceCode.trim()}\n")

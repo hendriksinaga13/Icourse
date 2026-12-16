@@ -2,11 +2,11 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,27 +16,28 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Assessment
+import androidx.compose.material.icons.rounded.CardMembership
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Gavel
-import androidx.compose.material.icons.rounded.GppGood
-import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.SupportAgent
-import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.VideoCall
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -48,654 +49,515 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.data.local.ChildProfileEntity
-import com.example.data.local.GradeEntity
-import com.example.data.local.TimezoneId
-import com.example.ui.ChildEditorState
+import com.example.data.remote.ChildProfileDoc
+import com.example.data.remote.GradeDoc
 import com.example.ui.IcourseUiState
+import com.example.ui.IcourseViewModel
+import com.example.ui.ParentTab
 import com.example.ui.components.ChildAvatarBadge
 import com.example.ui.components.ChildAvatarOptions
 import com.example.ui.components.MetricPill
+import com.example.ui.components.ParentPinDialog
 import com.example.ui.components.StudyLimitProgressBar
-import com.example.ui.components.formatEpochInTimezone
+import com.example.ui.components.formatRupiahIdr
 import com.example.ui.theme.CoralOrangeContainer
 import com.example.ui.theme.CoralOrangeSecondary
 import com.example.ui.theme.DangerRed
 import com.example.ui.theme.LeafGreenContainer
 import com.example.ui.theme.LeafGreenSuccess
-import com.example.ui.theme.OnCoralOrangeContainer
-import com.example.ui.theme.OnLeafGreenContainer
-import com.example.ui.theme.OnSunnyGoldContainer
 import com.example.ui.theme.SkyBlueContainer
 import com.example.ui.theme.SkyBluePrimary
 import com.example.ui.theme.SunnyGoldContainer
-import com.example.ui.theme.SunnyGoldTertiary
+
+private val DefaultFallbackGrades = listOf(
+    GradeDoc(id = "SD_4", levelId = "SD", name = "SD Kelas 4", gradeNumber = 4, active = true),
+    GradeDoc(id = "SD_5", levelId = "SD", name = "SD Kelas 5", gradeNumber = 5, active = true),
+    GradeDoc(id = "SD_6", levelId = "SD", name = "SD Kelas 6", gradeNumber = 6, active = true)
+)
 
 @Composable
 fun ParentHomeTab(
-    state: IcourseUiState,
-    onSelectChild: (String) -> Unit,
-    onAddChild: () -> Unit,
-    onEnterStudentMode: (String) -> Unit,
-    onOpenChildProgress: (String) -> Unit,
-    onOpenSubscription: (String) -> Unit,
-    onOpenLiveClassesTab: () -> Unit,
-    onOpenTeacherDetail: (String) -> Unit,
-    onGoToChildrenTab: () -> Unit,
-    modifier: Modifier = Modifier
+    uiState: IcourseUiState,
+    viewModel: IcourseViewModel
 ) {
-    val gradeMap = remember(state.allGrades) { state.allGrades.associateBy { it.id } }
-    val selectedChild = state.selectedChild
+    var showProgressModal by remember { mutableStateOf(false) }
+    var showSubscriptionModal by remember { mutableStateOf(false) }
+    var showAddChildDialog by remember { mutableStateOf(false) }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        item {
-            Card(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-            ) {
-                Box {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_hero_learning_1797387040836),
-                        contentDescription = stringResource(R.string.cd_hero_banner),
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(150.dp)
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(99.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(12.dp)
-                    ) {
-                        Text(
-                            text = "Tahap 5 Aktif: Siap Rilis • 4 Peran & UU PDP",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = SkyBluePrimary,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        )
-                    }
-                }
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = "Halo, ${state.parent?.fullName ?: "Orang Tua"}!",
-                        style = MaterialTheme.typography.headlineSmall
-                    )
-                    Text(
-                        text = "Zona waktu aktif: ${state.parent?.timezone ?: "WIB"} • ${state.children.size} profil anak terdaftar • Tanpa iklan & patuh UU PDP.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
+    val availableGrades = uiState.grades.ifEmpty { DefaultFallbackGrades }
+    val activeChild = uiState.activeChild
 
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Pilih Profil Anak",
-                    style = MaterialTheme.typography.titleLarge
-                )
-                TextButton(
-                    onClick = onAddChild,
-                    modifier = Modifier.testTag("home_add_child_button")
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Tambah Anak")
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            if (state.children.isEmpty()) {
-                Card(
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text("Belum ada profil anak", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "Buat profil anak dengan data minimal (nama panggilan & kelas) agar anak bisa mulai belajar.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Button(onClick = onAddChild) {
-                            Text("Buat Profil Anak")
-                        }
-                    }
-                }
-            } else {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(state.children, key = { it.id }) { child ->
-                        val isSelected = child.id == selectedChild?.id
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = { onSelectChild(child.id) },
-                            label = {
-                                Text("${child.nickname} (${gradeMap[child.gradeId]?.name ?: child.gradeId})")
-                            },
-                            leadingIcon = {
-                                ChildAvatarBadge(avatarKey = child.avatarKey, size = 26.dp)
-                            },
-                            modifier = Modifier.testTag("home_child_chip_${child.id}")
-                        )
-                    }
-                }
-            }
-        }
-
-        if (selectedChild != null) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 720.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Hero Learning Banner
             item {
-                val activeSub = state.activeSubscriptionFor(selectedChild.id)
-                val subLabel = if (activeSub != null) {
-                    val planName = state.subscriptionPlans.firstOrNull { it.id == activeSub.planId }?.name
-                        ?: "Aktif"
-                    "Langganan: $planName"
-                } else {
-                    "Belum berlangganan Belajar Mandiri"
-                }
-                val unlockedCount = state.unlockedBadgeIdsFor(selectedChild.id).size
-
                 Card(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(24.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            ChildAvatarBadge(avatarKey = selectedChild.avatarKey, size = 58.dp)
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = selectedChild.nickname,
-                                    style = MaterialTheme.typography.titleLarge
-                                )
-                                Text(
-                                    text = gradeMap[selectedChild.gradeId]?.name ?: selectedChild.gradeId,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Surface(
-                                    onClick = { onOpenSubscription(selectedChild.id) },
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = if (activeSub != null) LeafGreenContainer else SunnyGoldContainer,
-                                    modifier = Modifier.padding(top = 4.dp)
-                                ) {
-                                    Text(
-                                        text = subLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (activeSub != null) OnLeafGreenContainer else OnSunnyGoldContainer,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                    )
-                                }
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            MetricPill(
-                                label = "Total Bintang",
-                                value = "${selectedChild.totalStars} ★",
-                                containerColor = SunnyGoldContainer,
-                                contentColor = OnSunnyGoldContainer,
-                                modifier = Modifier.weight(1f)
-                            )
-                            MetricPill(
-                                label = "Lencana",
-                                value = "$unlockedCount",
-                                containerColor = SkyBlueContainer,
-                                contentColor = SkyBluePrimary,
-                                modifier = Modifier.weight(1f)
-                            )
-                            MetricPill(
-                                label = "Rekaman Privat",
-                                value = if (selectedChild.allowPrivateRecording) "Izinkan" else "Mati",
-                                containerColor = CoralOrangeContainer,
-                                contentColor = OnCoralOrangeContainer,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-
-                        StudyLimitProgressBar(
-                            usedMinutes = selectedChild.dailyUsedMinutes,
-                            limitMinutes = selectedChild.dailyLimitMinutes
+                    Column {
+                        Image(
+                            painter = painterResource(id = R.drawable.img_hero_learning_1797387040836),
+                            contentDescription = stringResource(R.string.cd_hero_banner),
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(160.dp)
                         )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Button(
-                                onClick = { onEnterStudentMode(selectedChild.id) },
-                                shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(52.dp)
-                                    .testTag("enter_student_mode_button")
-                            ) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                                Spacer(Modifier.width(6.dp))
-                                Text("Mode Siswa: ${selectedChild.nickname}")
-                            }
-                            OutlinedButton(
-                                onClick = onGoToChildrenTab,
-                                shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier.height(52.dp)
-                            ) {
-                                Text("Atur")
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = { onOpenChildProgress(selectedChild.id) },
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(46.dp)
-                                    .testTag("home_open_progress_button")
-                            ) {
-                                Text("Progres Anak")
-                            }
-                            OutlinedButton(
-                                onClick = { onOpenSubscription(selectedChild.id) },
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(46.dp)
-                                    .testTag("home_open_subscription_button")
-                            ) {
-                                Text("Langganan")
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Jadwal Kelas Online Mendatang",
-                    style = MaterialTheme.typography.titleLarge
-                )
-                TextButton(
-                    onClick = onOpenLiveClassesTab,
-                    modifier = Modifier.testTag("home_open_live_classes_button")
-                ) {
-                    Text("Cari Kelas")
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            val childBookings = state.bookings.filter {
-                (selectedChild == null || it.childId == selectedChild.id) &&
-                    it.status in listOf("HELD", "CONFIRMED", "RESCHEDULED")
-            }
-            if (childBookings.isEmpty()) {
-                Card(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "Belum ada jadwal kelas live aktif untuk anak ini. Pesan Kelas Privat, Kelompok Kecil, atau Reguler dengan tahan slot 15 menit & voucher.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Button(
-                            onClick = onOpenLiveClassesTab,
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text("Jelajahi Kelas Live")
-                        }
-                    }
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    childBookings.forEach { booking ->
-                        val session = state.sessions.firstOrNull { it.id == booking.sessionId }
-                        val teacher = state.teachers.firstOrNull { it.id == session?.teacherId }
-                        if (session != null) {
-                            Card(
-                                onClick = onOpenLiveClassesTab,
-                                shape = RoundedCornerShape(18.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.CalendarMonth,
-                                            contentDescription = null,
-                                            tint = CoralOrangeSecondary
-                                        )
-                                        Text(
-                                            text = session.title,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                    Text(
-                                        text = "Pengajar: ${teacher?.displayName ?: "-"} • ${session.meetingProvider.replace("_", " ")} • Status: ${booking.status}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Text(
-                                        text = "Waktu: ${formatEpochInTimezone(session.startEpochMs, state.parent?.timezone ?: "WIB")}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = SkyBluePrimary
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            Text(
-                text = "Guru Terverifikasi icourse",
-                style = MaterialTheme.typography.titleLarge
-            )
-            Spacer(Modifier.height(8.dp))
-            val verifiedTeachers = state.teachers.filter { it.verificationStatus == "VERIFIED" }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(verifiedTeachers, key = { it.id }) { teacher ->
-                    Card(
-                        onClick = { onOpenTeacherDetail(teacher.id) },
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        modifier = Modifier.width(240.dp)
-                    ) {
                         Column(
-                            modifier = Modifier.padding(14.dp),
+                            modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    Icons.Rounded.VerifiedUser,
-                                    contentDescription = stringResource(R.string.cd_verified_badge),
-                                    tint = LeafGreenSuccess,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = teacher.specialtySubjects,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = LeafGreenSuccess
-                                )
-                            }
-                            Text(teacher.displayName, style = MaterialTheme.typography.titleMedium)
                             Text(
-                                text = teacher.educationSummary,
+                                text = "Belajar Mandiri & Kelas Live iCourse",
+                                style = MaterialTheme.typography.titleLarge
+                            )
+                            Text(
+                                text = "Pantau perkembangan anak, atur waktu layar harian, dan mulai sesi belajar yang cerah tanpa iklan.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    Icons.Rounded.Star,
-                                    contentDescription = null,
-                                    tint = SunnyGoldTertiary,
-                                    modifier = Modifier.size(16.dp)
+                        }
+                    }
+                }
+            }
+
+            // Active Child Selector & Launch Student Mode
+            item {
+                if (activeChild == null) {
+                    Card(
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(containerColor = SkyBlueContainer.copy(alpha = 0.6f))
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = "Tambahkan Profil Anak Pertama",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = "Cukup masukkan nama panggilan, kelas, dan batas waktu belajar harian sesuai prinsip minimasi data UU PDP.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Button(
+                                onClick = { showAddChildDialog = true },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp)
+                                    .testTag("home_add_first_child_button")
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Buat Profil Anak")
+                            }
+                        }
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (uiState.children.size > 1) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(uiState.children, key = { it.id }) { child ->
+                                    FilterChip(
+                                        selected = child.id == activeChild.id,
+                                        onClick = { viewModel.selectChild(child.id) },
+                                        label = { Text(child.nickname) },
+                                        modifier = Modifier.testTag("home_select_child_${child.id}")
+                                    )
+                                }
+                            }
+                        }
+
+                        val gradeLabel = availableGrades.firstOrNull { it.id == activeChild.gradeId }?.name
+                            ?: activeChild.gradeId.replace("_", " ")
+                        val isSubscribed = uiState.hasActiveSubscription(activeChild.id)
+
+                        Card(
+                            shape = RoundedCornerShape(22.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    ChildAvatarBadge(avatarKey = activeChild.avatarKey, size = 56.dp)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(activeChild.nickname, style = MaterialTheme.typography.titleLarge)
+                                        Text(
+                                            text = "$gradeLabel • ${if (isSubscribed) "Langganan Aktif" else "Coba Gratis Bab 1"}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (isSubscribed) LeafGreenSuccess else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    MetricPill(
+                                        label = "Bintang",
+                                        value = "${activeChild.totalStars}",
+                                        containerColor = SunnyGoldContainer,
+                                        contentColor = Color(0xFF5A3D00),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    MetricPill(
+                                        label = "Lencana",
+                                        value = "${activeChild.badgesCount}",
+                                        containerColor = LeafGreenContainer,
+                                        contentColor = LeafGreenSuccess,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+
+                                StudyLimitProgressBar(
+                                    usedMinutes = uiState.dailyUsedToday(activeChild),
+                                    limitMinutes = activeChild.dailyLimitMinutes
                                 )
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    text = "${teacher.ratingAvg} (${teacher.ratingCount} ulasan orang tua)",
-                                    style = MaterialTheme.typography.labelSmall
-                                )
+
+                                Button(
+                                    onClick = { viewModel.enterStudentMode(activeChild.id) },
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(54.dp)
+                                        .testTag("enter_student_mode_button")
+                                ) {
+                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Masuk Mode Siswa (${activeChild.nickname})",
+                                        style = MaterialTheme.typography.titleMedium
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
+
+            // Quick Actions Grid
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    QuickActionCard(
+                        icon = Icons.Rounded.Assessment,
+                        title = "Laporan Belajar",
+                        subtitle = "Progres video & kuis",
+                        containerColor = SkyBlueContainer,
+                        tint = SkyBluePrimary,
+                        onClick = { showProgressModal = true },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("quick_action_progress")
+                    )
+                    QuickActionCard(
+                        icon = Icons.Rounded.CardMembership,
+                        title = "Langganan",
+                        subtitle = "Bulanan & Semester",
+                        containerColor = CoralOrangeContainer,
+                        tint = CoralOrangeSecondary,
+                        onClick = { showSubscriptionModal = true },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("quick_action_subscription")
+                    )
+                }
+            }
+
+            item {
+                QuickActionCard(
+                    icon = Icons.Rounded.VideoCall,
+                    title = "Jadwal Kelas Live Online",
+                    subtitle = "${uiState.bookings.count { it.status == "CONFIRMED" }} kelas terkonfirmasi • ${uiState.openSessions.size} slot tersedia",
+                    containerColor = LeafGreenContainer,
+                    tint = LeafGreenSuccess,
+                    onClick = { viewModel.selectParentTab(ParentTab.CLASSES) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("quick_action_live_classes")
+                )
+            }
+
+            // Catalog Readiness Note
+            if (uiState.chapters.isEmpty()) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = SunnyGoldContainer.copy(alpha = 0.6f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "Menunggu Materi dari Portal Admin iCourse",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = Color(0xFF4A3200)
+                            )
+                            Text(
+                                text = "Admin dapat menambahkan bab, video Bunny Stream / MP4, dan soal kuis melalui Portal Web Admin iCourse agar langsung muncul di aplikasi anak.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF4A3200)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAddChildDialog) {
+        ChildProfileFormDialog(
+            initialChild = null,
+            grades = availableGrades,
+            defaultAllowRecording = uiState.userProfile?.defaultPrivateRecordingConsent ?: false,
+            onSave = { nickname, gradeId, avatarKey, dailyLimit, allowRec ->
+                viewModel.addChild(nickname, gradeId, avatarKey, dailyLimit, allowRec)
+                showAddChildDialog = false
+            },
+            onDismiss = { showAddChildDialog = false }
+        )
+    }
+
+    if (showProgressModal) {
+        ParentProgressReportDialog(
+            uiState = uiState,
+            onDismiss = { showProgressModal = false }
+        )
+    }
+
+    if (showSubscriptionModal) {
+        ParentSubscriptionAndBillingDialog(
+            uiState = uiState,
+            viewModel = viewModel,
+            onDismiss = { showSubscriptionModal = false }
+        )
+    }
+}
+
+@Composable
+private fun QuickActionCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    containerColor: Color,
+    tint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        onClick = onClick,
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(containerColor),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = tint)
+            }
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
 
 @Composable
 fun ParentChildrenTab(
-    state: IcourseUiState,
-    onAddChild: () -> Unit,
-    onEditChild: (ChildProfileEntity) -> Unit,
-    onDeleteChild: (ChildProfileEntity) -> Unit,
-    onResetDailyLimit: (String) -> Unit,
-    onSimulateStudy: (String) -> Unit,
-    onEnterStudentMode: (String) -> Unit,
-    onOpenChildProgress: (String) -> Unit,
-    onOpenSubscription: (String) -> Unit,
-    modifier: Modifier = Modifier
+    uiState: IcourseUiState,
+    viewModel: IcourseViewModel
 ) {
-    val gradeMap = remember(state.allGrades) { state.allGrades.associateBy { it.id } }
-    var childPendingDelete by remember { mutableStateOf<ChildProfileEntity?>(null) }
+    var editingChild by remember { mutableStateOf<ChildProfileDoc?>(null) }
+    var showCreateDialog by remember { mutableStateOf(false) }
+    var deletingChild by remember { mutableStateOf<ChildProfileDoc?>(null) }
+    var resetPinTargetChild by remember { mutableStateOf<ChildProfileDoc?>(null) }
+    var pinError by remember { mutableStateOf<String?>(null) }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item {
-            Card(
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = LeafGreenContainer)
-            ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+    val grades = uiState.grades.ifEmpty { DefaultFallbackGrades }
+
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 720.dp),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item {
+                Button(
+                    onClick = { showCreateDialog = true },
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .testTag("add_child_profile_button")
                 ) {
-                    Icon(
-                        Icons.Rounded.GppGood,
-                        contentDescription = null,
-                        tint = LeafGreenSuccess
-                    )
-                    Text(
-                        text = "Minimasi Data UU PDP: Profil anak hanya menyimpan nama panggilan, jenjang/kelas, avatar ilustrasi, batas waktu harian, dan izin rekaman kelas privat.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = OnLeafGreenContainer
-                    )
+                    Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.cd_add_child))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Tambah Profil Anak")
                 }
             }
-        }
 
-        item {
-            Button(
-                onClick = onAddChild,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .testTag("add_child_button")
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Tambah Profil Anak Baru")
-            }
-        }
-
-        items(state.children, key = { it.id }) { child ->
-            Card(
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                modifier = Modifier.testTag("child_profile_card_${child.id}")
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+            if (uiState.children.isEmpty()) {
+                item {
+                    Card(
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                     ) {
-                        ChildAvatarBadge(avatarKey = child.avatarKey, size = 54.dp)
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(child.nickname, style = MaterialTheme.typography.titleLarge)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text("Belum ada profil anak", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                text = "${gradeMap[child.gradeId]?.name ?: child.gradeId} • ${child.totalStars} ★ • ${child.badgesCount} Lencana",
+                                text = "Buat profil untuk setiap anak agar progres video, bintang, lencana, dan batas waktu belajar tercatat terpisah.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        IconButton(
-                            onClick = { onEditChild(child) },
-                            modifier = Modifier.testTag("edit_child_${child.id}")
-                        ) {
-                            Icon(
-                                Icons.Rounded.Edit,
-                                contentDescription = stringResource(R.string.cd_edit_child),
-                                tint = SkyBluePrimary
-                            )
-                        }
-                        IconButton(
-                            onClick = { childPendingDelete = child },
-                            modifier = Modifier.testTag("delete_child_${child.id}")
-                        ) {
-                            Icon(
-                                Icons.Rounded.DeleteOutline,
-                                contentDescription = stringResource(R.string.cd_delete_child),
-                                tint = DangerRed
-                            )
-                        }
                     }
-
-                    StudyLimitProgressBar(
-                        usedMinutes = child.dailyUsedMinutes,
-                        limitMinutes = child.dailyLimitMinutes
-                    )
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                }
+            } else {
+                items(uiState.children, key = { it.id }) { child ->
+                    val gradeName = grades.firstOrNull { it.id == child.gradeId }?.name ?: child.gradeId.replace("_", " ")
+                    Card(
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                     ) {
-                        Icon(
-                            Icons.Rounded.Videocam,
-                            contentDescription = null,
-                            tint = if (child.allowPrivateRecording) LeafGreenSuccess else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = if (child.allowPrivateRecording) {
-                                "Pemantauan & rekaman kelas privat: Diizinkan Orang Tua"
-                            } else {
-                                "Pemantauan & rekaman kelas privat: Tidak diizinkan"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = { onEnterStudentMode(child.id) },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Mode Siswa")
-                        }
-                        OutlinedButton(
-                            onClick = { onSimulateStudy(child.id) },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.testTag("simulate_study_${child.id}")
-                        ) {
-                            Text("+15 mnt")
-                        }
-                        OutlinedButton(
-                            onClick = { onResetDailyLimit(child.id) },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.testTag("reset_limit_${child.id}")
-                        ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Reset batas harian", modifier = Modifier.size(18.dp))
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { onOpenChildProgress(child.id) },
-                            shape = RoundedCornerShape(14.dp),
+                        Column(
                             modifier = Modifier
-                                .weight(1f)
-                                .testTag("child_progress_${child.id}")
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Text("Progres Belajar")
-                        }
-                        OutlinedButton(
-                            onClick = { onOpenSubscription(child.id) },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("child_subscription_${child.id}")
-                        ) {
-                            Text(if (state.hasActiveSubscription(child.id)) "Langganan Aktif" else "Langganan")
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                ChildAvatarBadge(avatarKey = child.avatarKey, size = 54.dp)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(child.nickname, style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        text = "$gradeName • ${child.totalStars} bintang • ${child.badgesCount} lencana",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = if (child.allowPrivateRecording) "Izin rekaman privat: Aktif" else "Izin rekaman privat: Nonaktif",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (child.allowPrivateRecording) LeafGreenSuccess else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { editingChild = child },
+                                    modifier = Modifier.testTag("edit_child_${child.id}")
+                                ) {
+                                    Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.cd_edit_child))
+                                }
+                                IconButton(
+                                    onClick = { deletingChild = child },
+                                    modifier = Modifier.testTag("delete_child_${child.id}")
+                                ) {
+                                    Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.cd_delete_child), tint = DangerRed)
+                                }
+                            }
+
+                            StudyLimitProgressBar(
+                                usedMinutes = uiState.dailyUsedToday(child),
+                                limitMinutes = child.dailyLimitMinutes
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = { viewModel.enterStudentMode(child.id) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("launch_student_${child.id}")
+                                ) {
+                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Mode Siswa")
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        pinError = null
+                                        resetPinTargetChild = child
+                                    },
+                                    modifier = Modifier.testTag("reset_timer_${child.id}")
+                                ) {
+                                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Reset Waktu")
+                                }
+                            }
                         }
                     }
                 }
@@ -703,130 +565,165 @@ fun ParentChildrenTab(
         }
     }
 
-    childPendingDelete?.let { target ->
+    if (showCreateDialog) {
+        ChildProfileFormDialog(
+            initialChild = null,
+            grades = grades,
+            defaultAllowRecording = uiState.userProfile?.defaultPrivateRecordingConsent ?: false,
+            onSave = { nick, grade, avatar, limit, rec ->
+                viewModel.addChild(nick, grade, avatar, limit, rec)
+                showCreateDialog = false
+            },
+            onDismiss = { showCreateDialog = false }
+        )
+    }
+
+    editingChild?.let { child ->
+        ChildProfileFormDialog(
+            initialChild = child,
+            grades = grades,
+            defaultAllowRecording = child.allowPrivateRecording,
+            onSave = { nick, grade, avatar, limit, rec ->
+                viewModel.updateChild(child.id, nick, grade, avatar, limit, rec)
+                editingChild = null
+            },
+            onDismiss = { editingChild = null }
+        )
+    }
+
+    deletingChild?.let { child ->
         AlertDialog(
-            onDismissRequest = { childPendingDelete = null },
-            title = { Text("Nonaktifkan Profil ${target.nickname}?") },
+            onDismissRequest = { deletingChild = null },
+            title = { Text("Hapus Profil ${child.nickname}?") },
             text = {
-                Text("Profil anak akan disembunyikan dari daftar aktif. Anda dapat menambahkan profil baru kapan saja.")
+                Text("Profil anak akan dihapus dari daftar keluarga Anda sesuai hak penghapusan data UU PDP.")
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        onDeleteChild(target)
-                        childPendingDelete = null
+                        viewModel.deleteChild(child.id)
+                        deletingChild = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = DangerRed)
                 ) {
-                    Text("Ya, Hapus")
+                    Text("Hapus")
                 }
             },
             dismissButton = {
-                OutlinedButton(onClick = { childPendingDelete = null }) {
-                    Text("Batal")
+                OutlinedButton(onClick = { deletingChild = null }) { Text("Batal") }
+            }
+        )
+    }
+
+    resetPinTargetChild?.let { child ->
+        ParentPinDialog(
+            title = "Reset Waktu Belajar ${child.nickname}",
+            subtitle = "Masukkan PIN Orang Tua 4 digit untuk mereset kuota belajar harian menjadi 0 menit.",
+            errorMessage = pinError,
+            onConfirmPin = { pin ->
+                if (viewModel.resetChildDailyUsageWithPin(child.id, pin)) {
+                    resetPinTargetChild = null
+                    pinError = null
+                } else {
+                    pinError = "PIN Orang Tua tidak sesuai."
                 }
+            },
+            onDismiss = {
+                resetPinTargetChild = null
+                pinError = null
             }
         )
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ChildProfileEditorDialog(
-    editor: ChildEditorState,
-    activeGrades: List<GradeEntity>,
-    onUpdate: ((ChildEditorState) -> ChildEditorState) -> Unit,
-    onSave: () -> Unit,
+fun ChildProfileFormDialog(
+    initialChild: ChildProfileDoc?,
+    grades: List<GradeDoc>,
+    defaultAllowRecording: Boolean,
+    onSave: (nickname: String, gradeId: String, avatarKey: String, dailyLimit: Int, allowRecording: Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val limitOptions = listOf(15, 30, 45, 60, 90, 120)
+    var nickname by remember(initialChild) { mutableStateOf(initialChild?.nickname ?: "") }
+    var selectedGradeId by remember(initialChild) {
+        mutableStateOf(initialChild?.gradeId ?: grades.firstOrNull()?.id ?: "SD_4")
+    }
+    var selectedAvatar by remember(initialChild) { mutableStateOf(initialChild?.avatarKey ?: "roket") }
+    var dailyLimit by remember(initialChild) {
+        mutableFloatStateOf((initialChild?.dailyLimitMinutes ?: 60).toFloat())
+    }
+    var allowRecording by remember(initialChild) {
+        mutableStateOf(initialChild?.allowPrivateRecording ?: defaultAllowRecording)
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text(
-                text = if (editor.existingId == null) "Tambah Profil Anak" else "Ubah Profil Anak",
-                style = MaterialTheme.typography.titleLarge
-            )
+            Text(if (initialChild == null) "Tambah Profil Anak" else "Ubah Profil Anak")
         },
         text = {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 OutlinedTextField(
-                    value = editor.nickname,
-                    onValueChange = { value -> onUpdate { it.copy(nickname = value) } },
+                    value = nickname,
+                    onValueChange = { nickname = it },
                     label = { Text("Nama Panggilan Anak") },
-                    placeholder = { Text("Contoh: Raka, Alya, Bima") },
+                    placeholder = { Text("Cukup nama panggilan (UU PDP)") },
                     singleLine = true,
-                    isError = editor.errorMessage != null,
-                    supportingText = {
-                        Text(
-                            editor.errorMessage
-                                ?: "Gunakan nama panggilan saja sesuai prinsip minimasi data UU PDP."
-                        )
-                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("child_nickname_input")
                 )
 
-                Text(
-                    text = "Pilih Kelas Aktif (${activeGrades.size} Kelas Tersedia)",
-                    style = MaterialTheme.typography.labelLarge
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    activeGrades.forEach { grade ->
+                Text("Pilih Kelas", style = MaterialTheme.typography.labelLarge)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(grades, key = { it.id }) { grade ->
                         FilterChip(
-                            selected = editor.gradeId == grade.id,
-                            onClick = { onUpdate { it.copy(gradeId = grade.id) } },
-                            label = { Text(grade.name) },
-                            modifier = Modifier.testTag("grade_chip_${grade.id}")
+                            selected = selectedGradeId == grade.id,
+                            onClick = { selectedGradeId = grade.id },
+                            label = { Text(grade.name) }
                         )
                     }
                 }
-                Text(
-                    text = "Jenjang TK, SD 1–3, SMP, & SMA sudah tersedia di skema database dan siap diaktifkan di tahap berikutnya.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
 
                 Text("Pilih Avatar Ilustrasi", style = MaterialTheme.typography.labelLarge)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ChildAvatarOptions.forEach { option ->
-                        FilterChip(
-                            selected = editor.avatarKey == option.key,
-                            onClick = { onUpdate { it.copy(avatarKey = option.key) } },
-                            label = { Text(option.label) },
-                            leadingIcon = {
-                                ChildAvatarBadge(avatarKey = option.key, size = 24.dp)
-                            }
-                        )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(ChildAvatarOptions, key = { it.key }) { option ->
+                        val isSelected = selectedAvatar == option.key
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                                    else Color.Transparent
+                                )
+                                .clickable { selectedAvatar = option.key }
+                                .padding(8.dp)
+                        ) {
+                            ChildAvatarBadge(avatarKey = option.key, size = 44.dp)
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(option.label, style = MaterialTheme.typography.labelSmall)
+                        }
                     }
                 }
 
-                Text("Batas Waktu Belajar Harian", style = MaterialTheme.typography.labelLarge)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    limitOptions.forEach { minutes ->
-                        FilterChip(
-                            selected = editor.dailyLimitMinutes == minutes,
-                            onClick = { onUpdate { it.copy(dailyLimitMinutes = minutes) } },
-                            label = { Text("$minutes mnt") },
-                            modifier = Modifier.testTag("limit_chip_$minutes")
-                        )
+                Column {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Batas Waktu Belajar Harian", style = MaterialTheme.typography.labelLarge)
+                        Text("${dailyLimit.toInt()} menit", style = MaterialTheme.typography.labelLarge, color = SkyBluePrimary)
                     }
+                    Slider(
+                        value = dailyLimit,
+                        onValueChange = { dailyLimit = it },
+                        valueRange = 15f..180f,
+                        steps = 10
+                    )
                 }
 
                 Row(
@@ -835,260 +732,309 @@ fun ChildProfileEditorDialog(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
+                        Text("Izin Rekaman Kelas Privat", style = MaterialTheme.typography.labelLarge)
                         Text(
-                            text = "Izinkan Rekaman Kelas Privat",
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                        Text(
-                            text = "Untuk pemantauan keamanan anak oleh orang tua",
+                            text = "Opsional untuk keamanan sesi 1-on-1",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Switch(
-                        checked = editor.allowPrivateRecording,
-                        onCheckedChange = { checked ->
-                            onUpdate { it.copy(allowPrivateRecording = checked) }
-                        },
-                        modifier = Modifier.testTag("child_recording_switch")
-                    )
+                    Switch(checked = allowRecording, onCheckedChange = { allowRecording = it })
                 }
             }
         },
         confirmButton = {
             Button(
-                onClick = onSave,
-                modifier = Modifier.testTag("save_child_button")
+                onClick = {
+                    onSave(
+                        nickname.trim(),
+                        selectedGradeId,
+                        selectedAvatar,
+                        dailyLimit.toInt(),
+                        allowRecording
+                    )
+                },
+                enabled = nickname.trim().length >= 2,
+                modifier = Modifier.testTag("save_child_profile_button")
             ) {
-                Text("Simpan Profil")
+                Text("Simpan")
             }
         },
         dismissButton = {
-            OutlinedButton(onClick = onDismiss) {
-                Text("Batal")
-            }
+            OutlinedButton(onClick = onDismiss) { Text("Batal") }
         }
     )
 }
 
 @Composable
 fun ParentAccountTab(
-    state: IcourseUiState,
-    onSaveAccount: (name: String, email: String, phone: String, timezone: TimezoneId) -> Unit,
-    onUpdatePin: (currentPin: String, newPin: String, onSuccess: () -> Unit) -> Unit,
-    onOpenHelpCenter: () -> Unit,
-    onOpenLegalDocuments: () -> Unit,
-    onOpenRoleSwitcher: () -> Unit,
-    modifier: Modifier = Modifier
+    uiState: IcourseUiState,
+    viewModel: IcourseViewModel,
+    onSignOut: () -> Unit
 ) {
-    val parent = state.parent
-    var fullName by remember(parent?.fullName) { mutableStateOf(parent?.fullName.orEmpty()) }
-    var email by remember(parent?.email) { mutableStateOf(parent?.email.orEmpty()) }
-    var phone by remember(parent?.phone) { mutableStateOf(parent?.phone.orEmpty()) }
-    var timezone by remember(parent?.timezone) {
-        mutableStateOf(
-            TimezoneId.entries.firstOrNull { it.name == parent?.timezone } ?: TimezoneId.WIB
-        )
-    }
+    val profile = uiState.userProfile ?: return
+    var fullName by remember(profile) { mutableStateOf(profile.fullName) }
+    var phone by remember(profile) { mutableStateOf(profile.phone) }
+    var timezone by remember(profile) { mutableStateOf(profile.timezone) }
+    var parentPin by remember(profile) { mutableStateOf(profile.parentPin) }
+    var defaultRecording by remember(profile) { mutableStateOf(profile.defaultPrivateRecordingConsent) }
+    var showLogoutDialog by remember { mutableStateOf(false) }
+    var showBillingDialog by remember { mutableStateOf(false) }
 
-    var currentPin by remember { mutableStateOf("") }
-    var newPin by remember { mutableStateOf("") }
-
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        item {
-            Card(
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 720.dp),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Connected Google Account Header
+            item {
+                Card(
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = SkyBlueContainer.copy(alpha = 0.65f))
                 ) {
-                    Text("Data Akun Orang Tua", style = MaterialTheme.typography.titleLarge)
-                    OutlinedTextField(
-                        value = fullName,
-                        onValueChange = { fullName = it },
-                        label = { Text("Nama Lengkap Orang Tua") },
-                        singleLine = true,
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .testTag("parent_name_input")
-                    )
-                    OutlinedTextField(
-                        value = email,
-                        onValueChange = { email = it },
-                        label = { Text("Email") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = phone,
-                        onValueChange = { phone = it },
-                        label = { Text("No. HP / WhatsApp") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Text("Zona Waktu Jadwal Kelas", style = MaterialTheme.typography.labelLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TimezoneId.entries.forEach { tz ->
-                            FilterChip(
-                                selected = timezone == tz,
-                                onClick = { timezone = tz },
-                                label = { Text(tz.name) },
-                                modifier = Modifier.testTag("timezone_chip_${tz.name}")
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(SkyBluePrimary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.Email, contentDescription = null, tint = Color.White)
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(profile.fullName, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = profile.email,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "Akun Orang Tua Terverifikasi Google",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SkyBluePrimary
                             )
                         }
                     }
-
-                    Button(
-                        onClick = { onSaveAccount(fullName, email, phone, timezone) },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("save_parent_account_button")
-                    ) {
-                        Text("Simpan Data Akun")
-                    }
                 }
             }
-        }
 
-        item {
-            Card(
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+            // Editable Parent Settings
+            item {
+                Card(
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = SkyBluePrimary)
-                        Text("Ubah PIN Orang Tua", style = MaterialTheme.typography.titleLarge)
-                    }
-                    Text(
-                        text = "PIN dipakai untuk keluar dari Mode Siswa atau mereset batas waktu belajar harian anak (PIN demo awal: 1234).",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedTextField(
-                        value = currentPin,
-                        onValueChange = { if (it.length <= 4 && it.all(Char::isDigit)) currentPin = it },
-                        label = { Text("PIN Saat Ini (4 angka)") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = newPin,
-                        onValueChange = { if (it.length <= 4 && it.all(Char::isDigit)) newPin = it },
-                        label = { Text("PIN Baru (4 angka)") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedButton(
-                        onClick = {
-                            onUpdatePin(currentPin, newPin) {
-                                currentPin = ""
-                                newPin = ""
+                        Text("Pengaturan Orang Tua & PIN", style = MaterialTheme.typography.titleMedium)
+
+                        OutlinedTextField(
+                            value = fullName,
+                            onValueChange = { fullName = it },
+                            label = { Text("Nama Lengkap") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        OutlinedTextField(
+                            value = phone,
+                            onValueChange = { phone = it },
+                            label = { Text("Nomor WhatsApp") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Text("Zona Waktu Tampilan Jadwal", style = MaterialTheme.typography.labelLarge)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("WIB", "WITA", "WIT").forEach { tz ->
+                                FilterChip(
+                                    selected = timezone == tz,
+                                    onClick = { timezone = tz },
+                                    label = { Text(tz) }
+                                )
                             }
-                        },
-                        enabled = currentPin.length == 4 && newPin.length == 4,
-                        shape = RoundedCornerShape(14.dp),
+                        }
+
+                        OutlinedTextField(
+                            value = parentPin,
+                            onValueChange = { if (it.length <= 4 && it.all(Char::isDigit)) parentPin = it },
+                            label = { Text("PIN Keamanan Orang Tua (4 Angka)") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Default Izin Rekaman Privat", style = MaterialTheme.typography.labelLarge)
+                                Text(
+                                    text = "Berlaku saat membuat profil anak baru",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(checked = defaultRecording, onCheckedChange = { defaultRecording = it })
+                        }
+
+                        Button(
+                            onClick = {
+                                viewModel.saveParentSettings(
+                                    fullName = fullName.trim(),
+                                    phone = phone.filter { it.isDigit() || it == '+' },
+                                    timezone = timezone,
+                                    parentPin = parentPin,
+                                    defaultPrivateRecordingConsent = defaultRecording
+                                )
+                            },
+                            enabled = fullName.trim().length >= 2 &&
+                                phone.filter { it.isDigit() || it == '+' }.length >= 8 &&
+                                parentPin.length == 4 &&
+                                !uiState.isBusy,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                                .testTag("save_parent_settings_button")
+                        ) {
+                            Text("Simpan Pengaturan")
+                        }
+                    }
+                }
+            }
+
+            // Subscriptions & Invoices Summary
+            item {
+                Card(
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                ) {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("save_parent_pin_button")
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text("Perbarui PIN Orang Tua")
-                    }
-                }
-            }
-        }
-
-        item {
-            Card(
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text("Pusat Bantuan & Dokumen Legal UU PDP", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        text = "Akses CS WhatsApp, 12 FAQ, Tombol Lapor bertiket, serta Syarat Layanan & Kebijakan Privasi UU PDP lengkap.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = onOpenHelpCenter,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Rounded.SupportAgent, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Pusat Bantuan")
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Rounded.WorkspacePremium, contentDescription = null, tint = CoralOrangeSecondary)
+                                Text("Langganan & Riwayat Invoice", style = MaterialTheme.typography.titleMedium)
+                            }
+                            TextButton(onClick = { showBillingDialog = true }) {
+                                Text("Kelola")
+                            }
                         }
-                        OutlinedButton(
-                            onClick = onOpenLegalDocuments,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Rounded.Gavel, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Syarat & PDP")
-                        }
-                    }
-                }
-            }
-        }
 
-        item {
-            Card(
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = SkyBlueContainer.copy(alpha = 0.5f))
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text("Pengalih Peran Demo (4 Peran)", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        text = "Coba peran Mode Siswa, Panel Guru, dan Panel Admin langsung dengan data contoh yang tersimpan di Room Database.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Button(
-                        onClick = onOpenRoleSwitcher,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Buka Pengalih Peran")
+                        if (uiState.invoices.isEmpty()) {
+                            Text(
+                                text = "Belum ada transaksi langganan atau kelas live.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            uiState.invoices.take(3).forEach { inv ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(inv.itemTitle, style = MaterialTheme.typography.bodyMedium)
+                                        Text(
+                                            text = "${inv.invoiceNumber} • ${inv.paymentGateway}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Text(
+                                        text = formatRupiahIdr(inv.totalIdr),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = LeafGreenSuccess
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
+
+            // Logout Card
+            item {
+                OutlinedButton(
+                    onClick = { showLogoutDialog = true },
+                    border = BorderStroke(1.dp, DangerRed),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = DangerRed),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .testTag("logout_button")
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = stringResource(R.string.cd_logout))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.auth_logout), style = MaterialTheme.typography.titleSmall)
+                }
+            }
         }
+    }
+
+    if (showLogoutDialog) {
+        AlertDialog(
+            onDismissRequest = { showLogoutDialog = false },
+            title = { Text("Keluar dari Akun iCourse?") },
+            text = {
+                Text("Anda akan keluar dari sesi Google (${profile.email}) di perangkat ini. Semua data profil anak dan progres belajar tetap aman di cloud iCourse.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showLogoutDialog = false
+                        onSignOut()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = DangerRed),
+                    modifier = Modifier.testTag("confirm_logout_button")
+                ) {
+                    Text("Ya, Keluar")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { showLogoutDialog = false }) { Text("Batal") }
+            }
+        )
+    }
+
+    if (showBillingDialog) {
+        ParentSubscriptionAndBillingDialog(
+            uiState = uiState,
+            viewModel = viewModel,
+            onDismiss = { showBillingDialog = false }
+        )
     }
 }

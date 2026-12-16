@@ -1,0 +1,546 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized iCourse (Ika Course) administrator account record.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "description": "Verified Gmail address of admin." },
+        "displayName": { "type": "string", "description": "Display name of admin." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when granted admin access." }
+      },
+      "required": ["email", "displayName", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account (Parent, Teacher, or Admin) with UU PDP consent and Parent PIN.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID matching document ID." },
+        "role": { "type": "string", "enum": ["PARENT", "TEACHER", "ADMIN"], "description": "Authoritative user role." },
+        "fullName": { "type": "string", "description": "Full name of parent, teacher, or admin." },
+        "email": { "type": "string", "description": "Verified Gmail address." },
+        "phone": { "type": "string", "description": "WhatsApp/phone number." },
+        "timezone": { "type": "string", "enum": ["WIB", "WITA", "WIT"], "description": "Indonesian timezone preference." },
+        "parentPin": { "type": "string", "description": "4-digit PIN guarding Student Mode exit and study limit resets." },
+        "pdpAccepted": { "type": "boolean", "description": "Whether UU PDP and Terms consent was accepted." },
+        "termsVersion": { "type": "string", "description": "Accepted Terms of Service version." },
+        "privacyVersion": { "type": "string", "description": "Accepted UU PDP Privacy Policy version." },
+        "defaultPrivateRecordingConsent": { "type": "boolean", "description": "Default permission to monitor/record private classes." },
+        "pdpAcceptedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of PDP consent." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of account creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update." }
+      },
+      "required": [
+        "userId",
+        "role",
+        "fullName",
+        "email",
+        "phone",
+        "timezone",
+        "parentPin",
+        "pdpAccepted",
+        "termsVersion",
+        "privacyVersion",
+        "defaultPrivateRecordingConsent",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChildProfile": {
+      "title": "ChildProfile",
+      "description": "UU PDP minimal child learner profile nested under the parent's user document.",
+      "type": "object",
+      "properties": {
+        "parentId": { "type": "string", "description": "Owner parent UID." },
+        "nickname": { "type": "string", "description": "Child nickname only (UU PDP data minimization)." },
+        "gradeId": { "type": "string", "description": "Grade identifier such as SD_4, SD_5, SD_6." },
+        "avatarKey": { "type": "string", "description": "Illustrated avatar key." },
+        "dailyLimitMinutes": { "type": "integer", "description": "Daily study limit in minutes (15-180)." },
+        "dailyUsedMinutes": { "type": "integer", "description": "Minutes studied today." },
+        "lastStudyDateIso": { "type": "string", "description": "ISO date of last study tracking." },
+        "allowPrivateRecording": { "type": "boolean", "description": "Per-child private class recording permission." },
+        "totalStars": { "type": "integer", "description": "Accumulated stars earned by the child." },
+        "badgesCount": { "type": "integer", "description": "Unlocked badges count." },
+        "active": { "type": "boolean", "description": "Soft-delete active flag." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": [
+        "parentId",
+        "nickname",
+        "gradeId",
+        "avatarKey",
+        "dailyLimitMinutes",
+        "dailyUsedMinutes",
+        "lastStudyDateIso",
+        "allowPrivateRecording",
+        "totalStars",
+        "badgesCount",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChapterProgress": {
+      "title": "ChapterProgress",
+      "description": "Per-child self-study progress for a chapter.",
+      "type": "object",
+      "properties": {
+        "childId": { "type": "string" },
+        "chapterId": { "type": "string" },
+        "videoWatchedSec": { "type": "integer" },
+        "videoCompleted": { "type": "boolean" },
+        "summaryRead": { "type": "boolean" },
+        "quizCompleted": { "type": "boolean" },
+        "bestQuizScore": { "type": "integer" },
+        "starsEarned": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "childId",
+        "chapterId",
+        "videoWatchedSec",
+        "videoCompleted",
+        "summaryRead",
+        "quizCompleted",
+        "bestQuizScore",
+        "starsEarned",
+        "updatedAt"
+      ]
+    },
+    "QuizAttempt": {
+      "title": "QuizAttempt",
+      "description": "Completed quiz attempt by a child.",
+      "type": "object",
+      "properties": {
+        "childId": { "type": "string" },
+        "chapterId": { "type": "string" },
+        "scorePercent": { "type": "integer" },
+        "correctCount": { "type": "integer" },
+        "totalQuestions": { "type": "integer" },
+        "starsEarned": { "type": "integer" },
+        "completedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["childId", "chapterId", "scorePercent", "correctCount", "totalQuestions", "starsEarned", "completedAt"]
+    },
+    "SubscriptionRecord": {
+      "title": "SubscriptionRecord",
+      "description": "Self-study subscription for a child.",
+      "type": "object",
+      "properties": {
+        "parentId": { "type": "string" },
+        "childId": { "type": "string" },
+        "planId": { "type": "string", "enum": ["BULANAN", "SEMESTER"] },
+        "planName": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "CANCELLED", "EXPIRED"] },
+        "priceIdr": { "type": "integer" },
+        "paymentChannel": { "type": "string" },
+        "startEpochMs": { "type": "integer" },
+        "endEpochMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "parentId",
+        "childId",
+        "planId",
+        "planName",
+        "status",
+        "priceIdr",
+        "paymentChannel",
+        "startEpochMs",
+        "endEpochMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EducationLevel": {
+      "title": "EducationLevel",
+      "description": "Education tier (TK, SD, SMP, SMA).",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "name": { "type": "string" },
+        "orderIndex": { "type": "integer" },
+        "active": { "type": "boolean" }
+      },
+      "required": ["code", "name", "orderIndex", "active"]
+    },
+    "Grade": {
+      "title": "Grade",
+      "description": "Grade level under an education tier.",
+      "type": "object",
+      "properties": {
+        "levelId": { "type": "string" },
+        "name": { "type": "string" },
+        "gradeNumber": { "type": "integer" },
+        "active": { "type": "boolean" }
+      },
+      "required": ["levelId", "name", "gradeNumber", "active"]
+    },
+    "Subject": {
+      "title": "Subject",
+      "description": "Academic subject such as Matematika, IPA, Bahasa Indonesia.",
+      "type": "object",
+      "properties": {
+        "levelId": { "type": "string" },
+        "name": { "type": "string" },
+        "iconKey": { "type": "string" },
+        "colorHex": { "type": "string" },
+        "active": { "type": "boolean" }
+      },
+      "required": ["levelId", "name", "iconKey", "colorHex", "active"]
+    },
+    "Chapter": {
+      "title": "Chapter",
+      "description": "Learning chapter containing Bunny Stream HLS/MP4 video tutorial URL and summary.",
+      "type": "object",
+      "properties": {
+        "gradeId": { "type": "string" },
+        "subjectId": { "type": "string" },
+        "orderIndex": { "type": "integer" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "videoUrl": { "type": "string", "description": "Direct HTTPS Bunny Stream HLS (.m3u8) or MP4 streaming URL." },
+        "videoDurationSec": { "type": "integer" },
+        "summaryContent": { "type": "string" },
+        "freePreview": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "gradeId",
+        "subjectId",
+        "orderIndex",
+        "title",
+        "description",
+        "videoUrl",
+        "videoDurationSec",
+        "summaryContent",
+        "freePreview",
+        "published",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "QuizQuestion": {
+      "title": "QuizQuestion",
+      "description": "Multiple-choice question with explanation for a chapter.",
+      "type": "object",
+      "properties": {
+        "chapterId": { "type": "string" },
+        "orderIndex": { "type": "integer" },
+        "questionText": { "type": "string" },
+        "options": { "type": "array", "description": "Exactly 4 answer choices." },
+        "correctIndex": { "type": "integer" },
+        "explanationText": { "type": "string" },
+        "published": { "type": "boolean" }
+      },
+      "required": ["chapterId", "orderIndex", "questionText", "options", "correctIndex", "explanationText", "published"]
+    },
+    "TeacherProfile": {
+      "title": "TeacherProfile",
+      "description": "Public verified teacher profile managed by Admin and Teacher portal.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "verificationStatus": { "type": "string", "enum": ["PENDING", "VERIFIED", "REJECTED"] },
+        "idCardVerified": { "type": "boolean" },
+        "backgroundCheckVerified": { "type": "boolean" },
+        "educationSummary": { "type": "string" },
+        "bio": { "type": "string" },
+        "specialtySubjects": { "type": "string" },
+        "hourlyRateIdr": { "type": "integer" },
+        "ratingAvg": { "type": "number" },
+        "ratingCount": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "email",
+        "displayName",
+        "verificationStatus",
+        "idCardVerified",
+        "backgroundCheckVerified",
+        "educationSummary",
+        "bio",
+        "specialtySubjects",
+        "hourlyRateIdr",
+        "ratingAvg",
+        "ratingCount",
+        "updatedAt"
+      ]
+    },
+    "ClassSession": {
+      "title": "ClassSession",
+      "description": "Scheduled live online class (Privat, Kelompok Kecil, Reguler).",
+      "type": "object",
+      "properties": {
+        "classTypeId": { "type": "string", "enum": ["PRIVAT", "KELOMPOK_KECIL", "REGULER"] },
+        "gradeId": { "type": "string" },
+        "subjectId": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "teacherName": { "type": "string" },
+        "title": { "type": "string" },
+        "startEpochMs": { "type": "integer" },
+        "endEpochMs": { "type": "integer" },
+        "maxQuota": { "type": "integer" },
+        "bookedCount": { "type": "integer" },
+        "priceIdr": { "type": "integer" },
+        "meetingProvider": { "type": "string", "enum": ["ZOOM", "GOOGLE_MEET"] },
+        "meetingUrl": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "FULL", "COMPLETED", "CANCELLED"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "classTypeId",
+        "gradeId",
+        "subjectId",
+        "teacherId",
+        "teacherName",
+        "title",
+        "startEpochMs",
+        "endEpochMs",
+        "maxQuota",
+        "bookedCount",
+        "priceIdr",
+        "meetingProvider",
+        "meetingUrl",
+        "status",
+        "createdAt"
+      ]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Live class reservation owned by a parent and visible to assigned teacher and admin.",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string" },
+        "sessionTitle": { "type": "string" },
+        "parentId": { "type": "string" },
+        "childId": { "type": "string" },
+        "childNickname": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "teacherName": { "type": "string" },
+        "startEpochMs": { "type": "integer" },
+        "priceIdr": { "type": "integer" },
+        "meetingProvider": { "type": "string" },
+        "meetingUrl": { "type": "string" },
+        "status": { "type": "string", "enum": ["HELD", "CONFIRMED", "RESCHEDULED", "CANCELLED", "COMPLETED"] },
+        "holdExpiresAtMs": { "type": "integer" },
+        "recordingConsent": { "type": "boolean" },
+        "reminderH1Scheduled": { "type": "boolean" },
+        "reminder1hScheduled": { "type": "boolean" },
+        "attendanceStatus": { "type": "string", "enum": ["PENDING", "HADIR", "IZIN_SAKIT", "TIDAK_HADIR_SISWA", "GURU_BERHALANGAN"] },
+        "teacherNoteForParent": { "type": "string" },
+        "parentRating": { "type": "integer" },
+        "parentReview": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "sessionId",
+        "sessionTitle",
+        "parentId",
+        "childId",
+        "childNickname",
+        "teacherId",
+        "teacherName",
+        "startEpochMs",
+        "priceIdr",
+        "meetingProvider",
+        "meetingUrl",
+        "status",
+        "recordingConsent",
+        "reminderH1Scheduled",
+        "reminder1hScheduled",
+        "attendanceStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Voucher": {
+      "title": "Voucher",
+      "description": "Discount voucher configured by Admin.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "discountType": { "type": "string", "enum": ["PERCENT", "FIXED"] },
+        "discountValue": { "type": "integer" },
+        "minTransactionIdr": { "type": "integer" },
+        "quota": { "type": "integer" },
+        "usedCount": { "type": "integer" },
+        "active": { "type": "boolean" }
+      },
+      "required": ["code", "discountType", "discountValue", "minTransactionIdr", "quota", "usedCount", "active"]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "Payment invoice owned by parent.",
+      "type": "object",
+      "properties": {
+        "invoiceNumber": { "type": "string" },
+        "parentId": { "type": "string" },
+        "referenceType": { "type": "string", "enum": ["BOOKING", "SUBSCRIPTION"] },
+        "referenceId": { "type": "string" },
+        "itemTitle": { "type": "string" },
+        "paymentGateway": { "type": "string", "enum": ["MIDTRANS", "XENDIT", "PLAY_BILLING"] },
+        "subtotalIdr": { "type": "integer" },
+        "voucherCode": { "type": "string" },
+        "discountIdr": { "type": "integer" },
+        "totalIdr": { "type": "integer" },
+        "status": { "type": "string", "enum": ["PENDING", "PAID", "EXPIRED", "REFUNDED"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "invoiceNumber",
+        "parentId",
+        "referenceType",
+        "referenceId",
+        "itemTitle",
+        "paymentGateway",
+        "subtotalIdr",
+        "discountIdr",
+        "totalIdr",
+        "status",
+        "createdAt"
+      ]
+    },
+    "RefundRequest": {
+      "title": "RefundRequest",
+      "description": "Refund request initiated by parent and reviewed by Admin.",
+      "type": "object",
+      "properties": {
+        "invoiceId": { "type": "string" },
+        "parentId": { "type": "string" },
+        "reasonType": { "type": "string", "enum": ["BATAL_H24", "GURU_TIDAK_HADIR", "SISWA_SAKIT", "LAINNYA"] },
+        "reasonDetail": { "type": "string" },
+        "refundAmountIdr": { "type": "integer" },
+        "status": { "type": "string", "enum": ["MENUNGGU", "DISETUJUI", "DITOLAK", "SELESAI"] },
+        "adminNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "invoiceId",
+        "parentId",
+        "reasonType",
+        "reasonDetail",
+        "refundAmountIdr",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FaqItem": {
+      "title": "FaqItem",
+      "description": "Help center FAQ entry managed by Admin.",
+      "type": "object",
+      "properties": {
+        "category": { "type": "string" },
+        "question": { "type": "string" },
+        "answer": { "type": "string" },
+        "orderIndex": { "type": "integer" },
+        "active": { "type": "boolean" }
+      },
+      "required": ["category", "question", "answer", "orderIndex", "active"]
+    },
+    "SafetyReport": {
+      "title": "SafetyReport",
+      "description": "Child safety or service report submitted by a user and moderated by Admin.",
+      "type": "object",
+      "properties": {
+        "reporterUserId": { "type": "string" },
+        "reporterEmail": { "type": "string" },
+        "category": { "type": "string", "enum": ["KEAMANAN_ANAK", "GURU", "MATERI", "PEMBAYARAN", "TEKNIS"] },
+        "description": { "type": "string" },
+        "status": { "type": "string", "enum": ["BARU", "DITINJAU", "SELESAI"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterUserId", "reporterEmail", "category", "description", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Admin authorization registry."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private parent/teacher account profiles."
+    },
+    "/users/{userId}/children/{childId}": {
+      "schema": { "$ref": "#/entities/ChildProfile" },
+      "description": "Minimal child profiles owned by parent."
+    },
+    "/users/{userId}/progress/{progressId}": {
+      "schema": { "$ref": "#/entities/ChapterProgress" },
+      "description": "Child learning progress per chapter."
+    },
+    "/users/{userId}/quizAttempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/QuizAttempt" },
+      "description": "Child quiz attempt history."
+    },
+    "/users/{userId}/subscriptions/{subId}": {
+      "schema": { "$ref": "#/entities/SubscriptionRecord" },
+      "description": "Self-study subscriptions per child."
+    },
+    "/educationLevels/{levelId}": {
+      "schema": { "$ref": "#/entities/EducationLevel" },
+      "description": "Education levels TK-SMA."
+    },
+    "/grades/{gradeId}": {
+      "schema": { "$ref": "#/entities/Grade" },
+      "description": "Grades TK A through SMA 12."
+    },
+    "/subjects/{subjectId}": {
+      "schema": { "$ref": "#/entities/Subject" },
+      "description": "Subjects per level."
+    },
+    "/chapters/{chapterId}": {
+      "schema": { "$ref": "#/entities/Chapter" },
+      "description": "Curriculum chapters with Bunny Stream HLS/MP4 video tutorial URLs."
+    },
+    "/quizQuestions/{questionId}": {
+      "schema": { "$ref": "#/entities/QuizQuestion" },
+      "description": "Quiz questions with explanations."
+    },
+    "/teachers/{teacherId}": {
+      "schema": { "$ref": "#/entities/TeacherProfile" },
+      "description": "Teacher profiles and verification status."
+    },
+    "/classSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/ClassSession" },
+      "description": "Scheduled live online classes."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Parent live class bookings, attendance, notes, and reviews."
+    },
+    "/vouchers/{voucherId}": {
+      "schema": { "$ref": "#/entities/Voucher" },
+      "description": "Discount vouchers."
+    },
+    "/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/Invoice" },
+      "description": "Parent invoices."
+    },
+    "/refundRequests/{refundId}": {
+      "schema": { "$ref": "#/entities/RefundRequest" },
+      "description": "Parent refund requests moderated by Admin."
+    },
+    "/faqs/{faqId}": {
+      "schema": { "$ref": "#/entities/FaqItem" },
+      "description": "Help center FAQs."
+    },
+    "/safetyReports/{reportId}": {
+      "schema": { "$ref": "#/entities/SafetyReport" },
+      "description": "Child safety and service reports."
+    }
+  }
+}

@@ -1,10 +1,10 @@
 package com.example.ui.screens
 
-import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,392 +15,426 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Calculate
-import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Science
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.VideoCall
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.data.remote.ChildProfileDoc
+import com.example.data.remote.SubjectDoc
 import com.example.ui.IcourseUiState
+import com.example.ui.IcourseViewModel
 import com.example.ui.components.ChildAvatarBadge
+import com.example.ui.components.ParentPinDialog
 import com.example.ui.components.StudyLimitProgressBar
-import com.example.ui.components.formatEpochInTimezone
 import com.example.ui.theme.CoralOrangeContainer
 import com.example.ui.theme.CoralOrangeSecondary
-import com.example.ui.theme.DangerRed
-import com.example.ui.theme.DangerRedContainer
 import com.example.ui.theme.LeafGreenContainer
 import com.example.ui.theme.LeafGreenSuccess
-import com.example.ui.theme.OnCoralOrangeContainer
-import com.example.ui.theme.OnLeafGreenContainer
-import com.example.ui.theme.OnSunnyGoldContainer
 import com.example.ui.theme.SkyBlueContainer
 import com.example.ui.theme.SkyBluePrimary
 import com.example.ui.theme.SunnyGoldContainer
+import kotlinx.coroutines.delay
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StudentModeScreen(
-    state: IcourseUiState,
-    onOpenSubject: (String) -> Unit,
-    onRequestExitToParent: () -> Unit,
-    onRequestUnlockLimit: (String) -> Unit,
-    modifier: Modifier = Modifier
+    uiState: IcourseUiState,
+    child: ChildProfileDoc,
+    viewModel: IcourseViewModel,
+    snackbarHostState: SnackbarHostState
 ) {
-    // Mencegah anak keluar dari Mode Siswa tanpa verifikasi PIN Orang Tua
-    BackHandler {
-        onRequestExitToParent()
-    }
+    var selectedSubjectId by remember { mutableStateOf<String?>(null) }
+    var selectedChapterId by remember { mutableStateOf<String?>(null) }
+    var showExitPinDialog by remember { mutableStateOf(false) }
+    var showResetPinDialog by remember { mutableStateOf(false) }
+    var pinError by remember { mutableStateOf<String?>(null) }
 
-    val context = LocalContext.current
-    val child = state.selectedChild
-    val gradeMap = remember(state.allGrades) { state.allGrades.associateBy { it.id } }
+    val isLimitReached = uiState.isDailyLimitReached(child)
 
-    if (child == null) {
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text("Belum ada profil anak aktif", style = MaterialTheme.typography.headlineSmall)
-            Spacer(Modifier.height(12.dp))
-            Button(onClick = onRequestExitToParent) {
-                Text("Kembali ke Orang Tua (PIN)")
+    // Automatic 1-minute study timer while child is actively learning
+    LaunchedEffect(child.id, isLimitReached) {
+        if (!isLimitReached) {
+            while (true) {
+                delay(60_000L)
+                viewModel.recordStudyMinute(child, 1)
             }
         }
-        return
     }
 
-    val isLimitReached = child.dailyUsedMinutes >= child.dailyLimitMinutes
-    val childGradeName = gradeMap[child.gradeId]?.name ?: child.gradeId
-    val childChapters = remember(state.chapters, child.gradeId) {
-        state.chapters.filter { it.gradeId == child.gradeId }
+    // Intercept system back press cleanly
+    BackHandler {
+        when {
+            selectedChapterId != null -> selectedChapterId = null
+            selectedSubjectId != null -> selectedSubjectId = null
+            else -> {
+                pinError = null
+                showExitPinDialog = true
+            }
+        }
     }
-    val unlockedBadgeIds = remember(state.childBadges, child.id) {
-        state.unlockedBadgeIdsFor(child.id)
-    }
-    val hasActiveSub = state.hasActiveSubscription(child.id)
-    val upcomingLiveBookings = remember(state.bookings, state.sessions, child.id) {
-        val sessionMap = state.sessions.associateBy { it.id }
-        state.bookings
-            .filter { it.childId == child.id && it.status in listOf("CONFIRMED", "RESCHEDULED") }
-            .mapNotNull { b -> sessionMap[b.sessionId]?.let { s -> b to s } }
-            .sortedBy { it.second.startEpochMs }
-    }
-    val tzCode = state.parent?.timezone ?: "WIB"
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        item {
-            Card(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = SkyBlueContainer.copy(alpha = 0.65f))
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
+    if (selectedChapterId != null) {
+        val chapter = uiState.chapters.firstOrNull { it.id == selectedChapterId }
+        if (chapter != null && !isLimitReached) {
+            StudentChapterDetailScreen(
+                child = child,
+                chapter = chapter,
+                questions = uiState.quizQuestions.filter { it.chapterId == chapter.id },
+                progress = uiState.progressForChild(child.id).firstOrNull { it.chapterId == chapter.id },
+                viewModel = viewModel,
+                snackbarHostState = snackbarHostState,
+                onBack = { selectedChapterId = null }
+            )
+            return
+        } else {
+            selectedChapterId = null
+        }
+    }
+
+    if (selectedSubjectId != null && !isLimitReached) {
+        val subject = uiState.subjects.firstOrNull { it.id == selectedSubjectId }
+        if (subject != null) {
+            StudentSubjectChaptersScreen(
+                uiState = uiState,
+                child = child,
+                subject = subject,
+                snackbarHostState = snackbarHostState,
+                onOpenChapter = { chId -> selectedChapterId = chId },
+                onBack = { selectedSubjectId = null }
+            )
+            return
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        ChildAvatarBadge(avatarKey = child.avatarKey, size = 62.dp)
-                        Column(modifier = Modifier.weight(1f)) {
+                        ChildAvatarBadge(avatarKey = child.avatarKey, size = 40.dp)
+                        Column {
+                            Text("Halo, ${child.nickname}!", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                text = "Halo, ${child.nickname}!",
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = MaterialTheme.colorScheme.onBackground
-                            )
-                            Text(
-                                text = "$childGradeName • ${if (hasActiveSub) "Langganan Aktif" else "Mode Coba Gratis"}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = "${child.totalStars} ★ Bintang • ${child.badgesCount} Lencana",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color(0xFFC28100)
                             )
                         }
                     }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Surface(
-                            shape = RoundedCornerShape(99.dp),
-                            color = SunnyGoldContainer,
-                            contentColor = OnSunnyGoldContainer
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(Icons.Rounded.Star, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Text("${child.totalStars} Bintang", style = MaterialTheme.typography.labelLarge)
-                            }
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(99.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            contentColor = SkyBluePrimary
-                        ) {
-                            Text(
-                                text = "${unlockedBadgeIds.size} Lencana",
-                                style = MaterialTheme.typography.labelLarge,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                            )
-                        }
+                },
+                actions = {
+                    OutlinedButton(
+                        onClick = {
+                            pinError = null
+                            showExitPinDialog = true
+                        },
+                        modifier = Modifier
+                            .padding(end = 8.dp)
+                            .testTag("student_exit_pin_button")
+                    ) {
+                        Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Orang Tua")
                     }
-
-                    StudyLimitProgressBar(
-                        usedMinutes = child.dailyUsedMinutes,
-                        limitMinutes = child.dailyLimitMinutes
-                    )
-                }
-            }
-        }
-
-        if (isLimitReached) {
-            item {
-                Card(
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(containerColor = DangerRedContainer),
-                    border = BorderStroke(2.dp, DangerRed),
-                    modifier = Modifier.testTag("student_limit_reached_card")
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                )
+            )
+        },
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            if (isLimitReached) {
+                // Friendly Daily Study Limit Rest Screen
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 520.dp)
+                        .padding(24.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                    Box(
+                        modifier = Modifier
+                            .size(88.dp)
+                            .clip(CircleShape)
+                            .background(SunnyGoldContainer),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.HourglassTop,
+                            imageVector = Icons.Rounded.Bedtime,
                             contentDescription = null,
-                            tint = DangerRed,
-                            modifier = Modifier.size(44.dp)
+                            tint = Color(0xFFC28100),
+                            modifier = Modifier.size(48.dp)
                         )
-                        Text(
-                            text = "Waktunya Istirahat, ${child.nickname}!",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = DangerRed
-                        )
-                        Text(
-                            text = "Kuota belajar harian ${child.dailyLimitMinutes} menit sudah tercapai. Istirahatkan mata dulu ya, atau minta Orang Tua membuka tambahan waktu dengan PIN.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Button(
-                            onClick = { onRequestUnlockLimit(child.id) },
-                            shape = RoundedCornerShape(16.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = DangerRed),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(54.dp)
-                                .testTag("student_unlock_limit_button")
-                        ) {
-                            Icon(Icons.Rounded.Lock, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Minta Orang Tua Reset Waktu (PIN)")
-                        }
+                    }
+                    Spacer(modifier = Modifier.height(18.dp))
+                    Text(
+                        text = "Hebat, ${child.nickname}! Waktunya Istirahat",
+                        style = MaterialTheme.typography.headlineSmall,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Batas waktu belajar harian (${child.dailyLimitMinutes} menit) sudah tercapai. Istirahatkan matamu dulu ya! Orang Tua dapat membuka atau mereset waktu menggunakan PIN.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(20.dp))
+                    Button(
+                        onClick = {
+                            pinError = null
+                            showResetPinDialog = true
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .testTag("student_reset_limit_button")
+                    ) {
+                        Text("Reset Waktu (PIN Orang Tua)")
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = {
+                            pinError = null
+                            showExitPinDialog = true
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                    ) {
+                        Text("Kembali ke Dasbor Orang Tua")
                     }
                 }
-            }
-        } else {
-            item {
-                Text(
-                    text = "Belajar Mandiri — $childGradeName",
-                    style = MaterialTheme.typography.titleLarge
-                )
-            }
-
-            items(state.subjects, key = { it.id }) { subject ->
-                val subjectChapters = childChapters.filter { it.subjectId == subject.id }.sortedBy { it.orderIndex }
-                val completedChapters = subjectChapters.count { ch ->
-                    val p = state.progressFor(child.id, ch.id)
-                    p?.videoCompleted == true && p.summaryRead && p.quizCompleted
-                }
-                val firstChapter = subjectChapters.firstOrNull()
-                val (icon, containerColor, accentColor) = when (subject.iconKey) {
-                    "math" -> Triple(Icons.Rounded.Calculate, SkyBlueContainer, SkyBluePrimary)
-                    "science" -> Triple(Icons.Rounded.Science, LeafGreenContainer, LeafGreenSuccess)
-                    else -> Triple(Icons.Rounded.AutoStories, CoralOrangeContainer, CoralOrangeSecondary)
-                }
-
-                Card(
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.5.dp, accentColor.copy(alpha = 0.35f)),
-                    modifier = Modifier.testTag("student_subject_card_${subject.id}")
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 720.dp),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(22.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = containerColor,
-                                contentColor = accentColor,
-                                modifier = Modifier.size(54.dp)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    Icon(icon, contentDescription = null, modifier = Modifier.size(30.dp))
-                                }
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(subject.name, style = MaterialTheme.typography.titleLarge)
+                                StudyLimitProgressBar(
+                                    usedMinutes = uiState.dailyUsedToday(child),
+                                    limitMinutes = child.dailyLimitMinutes
+                                )
                                 Text(
-                                    text = "$completedChapters/${subjectChapters.size} Bab Tuntas • Video, Rangkuman & Kuis",
+                                    text = "Pilih mata pelajaran di bawah ini untuk menonton video tutorial, membaca rangkuman, dan mengerjakan kuis seru!",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
+                    }
 
-                        if (firstChapter != null) {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant
+                    item {
+                        Text(
+                            text = "Mata Pelajaran Kamu",
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                    }
+
+                    if (uiState.subjects.isEmpty()) {
+                        item {
+                            Card(
+                                shape = RoundedCornerShape(20.dp),
+                                colors = CardDefaults.cardColors(containerColor = SunnyGoldContainer.copy(alpha = 0.6f))
                             ) {
-                                Text(
-                                    text = "Bab 1: ${firstChapter.title}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.padding(12.dp)
-                                )
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text("Materi sedang disiapkan", style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        text = "Belum ada mata pelajaran aktif di server iCourse. Admin dapat mengisi kurikulum SD 4–6 melalui Portal Web Admin iCourse.",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
                             }
                         }
-
-                        Button(
-                            onClick = { onOpenSubject(subject.id) },
-                            shape = RoundedCornerShape(16.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = accentColor),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(54.dp)
-                                .testTag("student_start_study_${subject.id}")
-                        ) {
-                            Icon(Icons.Rounded.PlayCircle, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Buka Materi ${subject.name}")
+                    } else {
+                        items(uiState.subjects, key = { it.id }) { subject ->
+                            val chaptersInGrade = uiState.chapters.filter {
+                                it.subjectId == subject.id && it.gradeId == child.gradeId
+                            }
+                            val completedCount = chaptersInGrade.count { ch ->
+                                uiState.progressForChild(child.id).any {
+                                    it.chapterId == ch.id && (it.videoCompleted || it.quizCompleted)
+                                }
+                            }
+                            StudentSubjectCard(
+                                subject = subject,
+                                chapterCount = chaptersInGrade.size,
+                                completedCount = completedCount,
+                                onClick = { selectedSubjectId = subject.id }
+                            )
                         }
                     }
                 }
             }
         }
+    }
 
-        if (upcomingLiveBookings.isNotEmpty()) {
-            item {
-                Text(
-                    text = "Jadwal Kelas Live Terdekat",
-                    style = MaterialTheme.typography.titleLarge
-                )
-            }
-            items(upcomingLiveBookings, key = { it.first.id }) { (_, session) ->
-                Card(
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.5.dp, LeafGreenSuccess.copy(alpha = 0.5f))
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(session.title, style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            text = formatEpochInTimezone(session.startEpochMs, tzCode),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = SkyBluePrimary
-                        )
-                        Button(
-                            onClick = {
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(session.meetingUrl))
-                                runCatching { context.startActivity(intent) }
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = LeafGreenSuccess),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                        ) {
-                            Icon(Icons.Rounded.VideoCall, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Masuk Kelas ${session.meetingProvider.replace("_", " ")}")
-                        }
-                    }
+    if (showExitPinDialog) {
+        ParentPinDialog(
+            title = "Keluar dari Mode Siswa",
+            subtitle = "Masukkan PIN Orang Tua 4 digit untuk kembali ke Dasbor Orang Tua.",
+            errorMessage = pinError,
+            onConfirmPin = { pin ->
+                if (viewModel.exitStudentModeWithPin(pin)) {
+                    showExitPinDialog = false
+                    pinError = null
+                } else {
+                    pinError = "PIN Orang Tua tidak sesuai."
                 }
+            },
+            onDismiss = {
+                showExitPinDialog = false
+                pinError = null
             }
-        }
+        )
+    }
 
-        if (state.badgeDefinitions.isNotEmpty()) {
-            item {
-                StudentBadgesShowcase(
-                    badgeDefinitions = state.badgeDefinitions,
-                    unlockedIds = unlockedBadgeIds
-                )
-            }
-        }
-
-        item {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = LeafGreenContainer.copy(alpha = 0.75f),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(Icons.Rounded.Shield, contentDescription = null, tint = LeafGreenSuccess)
-                    Text(
-                        text = "Ruang belajar aman: bebas iklan, tanpa tombol bayar, & tanpa pesan pribadi.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = OnLeafGreenContainer
-                    )
+    if (showResetPinDialog) {
+        ParentPinDialog(
+            title = "Reset Batas Waktu Harian",
+            subtitle = "Masukkan PIN Orang Tua 4 digit untuk membuka kembali sesi belajar ${child.nickname} hari ini.",
+            errorMessage = pinError,
+            onConfirmPin = { pin ->
+                if (viewModel.resetChildDailyUsageWithPin(child.id, pin)) {
+                    showResetPinDialog = false
+                    pinError = null
+                } else {
+                    pinError = "PIN Orang Tua tidak sesuai."
                 }
+            },
+            onDismiss = {
+                showResetPinDialog = false
+                pinError = null
             }
-        }
+        )
+    }
+}
 
-        item {
-            OutlinedButton(
-                onClick = onRequestExitToParent,
-                shape = RoundedCornerShape(16.dp),
+@Composable
+private fun StudentSubjectCard(
+    subject: SubjectDoc,
+    chapterCount: Int,
+    completedCount: Int,
+    onClick: () -> Unit
+) {
+    val (icon, bg, tint) = when (subject.iconKey.lowercase()) {
+        "math" -> Triple(Icons.Rounded.Calculate, SkyBlueContainer, SkyBluePrimary)
+        "science" -> Triple(Icons.Rounded.Science, LeafGreenContainer, LeafGreenSuccess)
+        "language" -> Triple(Icons.Rounded.AutoStories, CoralOrangeContainer, CoralOrangeSecondary)
+        else -> Triple(Icons.Rounded.MenuBook, SunnyGoldContainer, Color(0xFFC28100))
+    }
+
+    Card(
+        onClick = onClick,
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("student_subject_${subject.id}")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .testTag("student_exit_pin_button")
+                    .size(58.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(bg),
+                contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Rounded.Lock, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Keluar ke Mode Orang Tua (PIN)")
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(32.dp))
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(subject.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    text = if (chapterCount == 0) "Segera hadir untuk kelas ini"
+                    else "$chapterCount bab tersedia • $completedCount selesai",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Surface(
+                shape = CircleShape,
+                color = bg
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Star,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.padding(10.dp)
+                )
             }
         }
     }

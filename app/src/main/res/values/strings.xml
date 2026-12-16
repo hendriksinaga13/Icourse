@@ -1,33 +1,40 @@
 <resources>
-    <string name="app_name">icourse</string>
-    <string name="app_tagline">Bimbel online cerah dan aman untuk belajar penuh bintang</string>
+    <string name="app_name">iCourse</string>
+    <string name="app_brand_full">iCourse • Ika Course</string>
+    <string name="app_tagline">Bimbel online cerah dan aman dari Ika Course untuk belajar penuh bintang</string>
 
-    <!-- Onboarding & UU PDP -->
-    <string name="onboarding_title">Selamat Datang di icourse</string>
-    <string name="onboarding_subtitle">Bimbel online ramah anak untuk TK–SMA. Tahap awal aktif untuk SD Kelas 4–6 (Matematika, IPA, Bahasa Indonesia).</string>
+    <!-- Auth & Onboarding -->
+    <string name="auth_title">Selamat Datang di iCourse</string>
+    <string name="auth_brand_subtitle">Ika Course — Bimbel Online Ramah Anak TK–SMA</string>
+    <string name="auth_description">Masuk atau daftar sebagai Orang Tua menggunakan akun Google (Gmail) untuk mengelola profil belajar anak secara aman.</string>
+    <string name="auth_google_button">Masuk / Daftar dengan Google</string>
+    <string name="auth_logout">Keluar dari Akun</string>
+
+    <string name="onboarding_title">Lengkapi Profil Orang Tua</string>
+    <string name="onboarding_subtitle">Atur data Orang Tua, PIN keamanan 4 digit, dan persetujuan UU Pelindungan Data Pribadi sebelum memulai belajar.</string>
     <string name="onboarding_pdp_title">Persetujuan Orang Tua (UU PDP)</string>
-    <string name="onboarding_pdp_checkbox">Saya sebagai orang tua/wali menyetujui Syarat Layanan, Kebijakan Privasi UU PDP, dan prinsip minimasi data anak.</string>
+    <string name="onboarding_pdp_checkbox">Saya sebagai orang tua/wali menyetujui Syarat Layanan iCourse (Ika Course), Kebijakan Privasi UU PDP, dan prinsip minimasi data anak.</string>
     <string name="onboarding_recording_checkbox">Izinkan pemantauan &amp; rekaman kelas privat untuk keamanan anak (dapat diubah per anak kapan saja).</string>
-    <string name="onboarding_start_button">Setuju &amp; Masuk ke icourse</string>
+    <string name="onboarding_start_button">Simpan &amp; Mulai di iCourse</string>
 
-    <!-- Navigation & Roles -->
-    <string name="role_parent">Orang Tua</string>
-    <string name="role_student">Mode Siswa</string>
-    <string name="role_teacher">Panel Guru</string>
-    <string name="role_admin">Panel Admin</string>
+    <!-- Navigation -->
     <string name="nav_home">Beranda</string>
+    <string name="nav_classes">Kelas Live</string>
     <string name="nav_children">Profil Anak</string>
     <string name="nav_safety">Keamanan</string>
     <string name="nav_account">Akun</string>
 
     <!-- Content Descriptions -->
-    <string name="cd_onboarding_art">Ilustrasi orang tua dan anak belajar bersama di icourse</string>
-    <string name="cd_hero_banner">Ilustrasi belajar ceria icourse Matematika, IPA, dan Bahasa Indonesia</string>
-    <string name="cd_switch_role">Ganti peran demo</string>
+    <string name="cd_onboarding_art">Ilustrasi orang tua dan anak belajar bersama di iCourse</string>
+    <string name="cd_hero_banner">Ilustrasi belajar ceria iCourse Matematika, IPA, dan Bahasa Indonesia</string>
     <string name="cd_add_child">Tambah profil anak</string>
     <string name="cd_edit_child">Ubah profil anak</string>
     <string name="cd_delete_child">Hapus profil anak</string>
     <string name="cd_child_avatar">Avatar profil anak</string>
-    <string name="cd_verified_badge">Terverifikasi</string>
+    <string name="cd_verified_badge">Guru terverifikasi</string>
     <string name="cd_back">Kembali</string>
+    <string name="cd_logout">Keluar akun Google</string>
+    <string name="cd_video_player">Pemutar video tutorial iCourse</string>
+    <string name="cd_brand_logo">Logo resmi iCourse Ika Course</string>
+    <string name="cd_splash_screen">Layar pembuka resmi iCourse Ika Course</string>
 </resources>
